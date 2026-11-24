@@ -1,5 +1,7 @@
 # Private Altitude deployment on Umbrel
 
+For the native Umbrel app with a dashboard icon, use [the native package guide](native/README.md). The instructions below are for the separate standalone Docker deployment.
+
 Run Altitude's production web UI, Go API and PostgreSQL on your own Umbrel without publishing source code, using Git hosting, or uploading images to a registry. The bundle contains prebuilt images; the Umbrel server does not need Node or Go, and installation does not pull images.
 
 This is a standalone Docker Compose deployment on the Umbrel host, not an installed Umbrel App Store package. It has its own URL and startup policy, but no Umbrel home-screen tile, Umbrel login gate, managed app updates or Umbrel app backups. Altitude still requires its own account sign-in. Keep it on your private LAN or Tailscale; this configuration does not set up public hosting or TLS. Umbrel's automatic app HTTPS does not cover this standalone port.

@@ -1,0 +1,46 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: altitude-private_web_1
+      APP_PORT: 8080
+  db:
+    # The bundle renderer replaces these references with immutable registry digests.
+    image: localhost:5099/altitude-postgres:bundle
+    environment:
+      POSTGRES_DB: altitude
+      POSTGRES_USER: altitude
+      POSTGRES_PASSWORD: ${APP_ALTITUDE_DB_PASSWORD}
+    volumes:
+      - ${APP_DATA_DIR}/data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U altitude -d altitude"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: on-failure
+  api:
+    image: localhost:5099/altitude-api:bundle
+    environment:
+      DATABASE_URL: postgres://altitude:${APP_ALTITUDE_DB_PASSWORD}@altitude-private_db_1:5432/altitude?sslmode=disable
+      COOKIE_SECURE: '1'
+      ALLOW_SAME_ORIGIN: '1'
+      # Do not inherit the development cross-origin allowlist.
+      ALLOWED_ORIGINS: https://altitude.invalid
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/api/health]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 10
+    restart: on-failure
+  web:
+    image: localhost:5099/altitude-web:bundle
+    environment:
+      ALTITUDE_API_HOST: altitude-private_api_1
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: on-failure

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"strconv"
@@ -74,7 +75,8 @@ func New(db *sqlx.DB) http.Handler {
 			if allowed == "" {
 				allowed = "http://localhost:5173,http://127.0.0.1:5173,http://tauri.localhost,tauri://localhost"
 			}
-			if !contains(strings.Split(allowed, ","), origin) {
+			if !contains(strings.Split(allowed, ","), origin) &&
+				!(os.Getenv("ALLOW_SAME_ORIGIN") == "1" && sameOrigin(origin, r.Host)) {
 				fail(403, "Origin not allowed.")
 			}
 			w.Header().Set("Access-Control-Allow-Origin", origin)
@@ -112,6 +114,18 @@ func New(db *sqlx.DB) http.Handler {
 	router.HandleFunc("/api/*", handler)
 	return router
 }
+
+// sameOrigin supports TLS-terminating proxies that preserve the browser Host.
+// It is opt-in; forwarded headers never decide which host is trusted.
+func sameOrigin(origin, host string) bool {
+	parsed, err := url.Parse(origin)
+	return err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") &&
+		parsed.Host != "" && strings.EqualFold(parsed.Host, host) && parsed.User == nil &&
+		parsed.Path == "" && parsed.RawQuery == "" && !parsed.ForceQuery && parsed.Fragment == "" &&
+		origin == parsed.Scheme+"://"+parsed.Host &&
+		!strings.ContainsAny(origin, "\r\n")
+}
+
 func write(w http.ResponseWriter, res response) {
 	if res.status == 0 {
 		res.status = 200

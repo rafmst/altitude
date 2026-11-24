@@ -1,0 +1,26 @@
+manifestVersion: 2.0
+id: altitude-private
+storage:
+  dataRoot: data
+category: productivity
+name: Altitude
+version: 0.1.0
+tagline: A calm home for your lists and tasks
+description: >-
+  A personal task manager with lists, boards, priorities, due dates, and workspaces.
+  Open Altitude and create an account to get started. This private sideload package
+  uses a registry reachable only on this Umbrel server. Umbrel login is required,
+  followed by your Altitude account login.
+releaseNotes: ""
+developer: rafms.eu
+website: https://tangled.org/rafms.eu/altitude
+dependencies: []
+repo: https://tangled.org/rafms.eu/altitude
+support: https://tangled.org/rafms.eu/altitude
+port: 8788
+gallery: []
+path: ""
+requiresHttps: true
+defaultUsername: ""
+defaultPassword: ""
+submitter: rafms.eu

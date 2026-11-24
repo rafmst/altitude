@@ -232,3 +232,47 @@ func TestLogoutRacingRefresh(t *testing.T) {
 		t.Fatalf("logout must revoke the entire family: %d %v", count, err)
 	}
 }
+
+func TestSameOrigin(t *testing.T) {
+	for _, test := range []struct {
+		origin, host string
+		allowed      bool
+	}{
+		{"https://umbrel.local:8788", "umbrel.local:8788", true},
+		{"http://192.168.68.150:8788", "192.168.68.150:8788", true},
+		{"https://UMBREL.local:8788", "umbrel.local:8788", true},
+		{"https://evil.example", "umbrel.local:8788", false},
+		{"https://umbrel.local:8788.evil.example", "umbrel.local:8788", false},
+		{"https://umbrel.local", "umbrel.local:8788", false},
+		{"https://user@umbrel.local:8788", "umbrel.local:8788", false},
+		{"https://umbrel.local:8788/path", "umbrel.local:8788", false},
+		{"https://umbrel.local:8788?x=1", "umbrel.local:8788", false},
+		{"https://umbrel.local:8788?", "umbrel.local:8788", false},
+		{"https://umbrel.local:8788#fragment", "umbrel.local:8788", false},
+		{"tauri://umbrel.local:8788", "umbrel.local:8788", false},
+		{"null", "umbrel.local:8788", false},
+		{"", "", false},
+	} {
+		if got := sameOrigin(test.origin, test.host); got != test.allowed {
+			t.Errorf("sameOrigin(%q, %q) = %v, want %v", test.origin, test.host, got, test.allowed)
+		}
+	}
+}
+
+func TestSameOriginRequiresOptIn(t *testing.T) {
+	t.Setenv("ALLOWED_ORIGINS", "https://explicit.example")
+	for _, mode := range []string{"", "1"} {
+		t.Setenv("ALLOW_SAME_ORIGIN", mode)
+		req := httptest.NewRequest(http.MethodOptions, "http://umbrel.local:8788/api/health", nil)
+		req.Header.Set("Origin", "https://umbrel.local:8788")
+		recorder := httptest.NewRecorder()
+		New(nil).ServeHTTP(recorder, req)
+		expected := http.StatusForbidden
+		if mode == "1" {
+			expected = http.StatusNoContent
+		}
+		if recorder.Code != expected {
+			t.Fatalf("mode %q: got %d, want %d", mode, recorder.Code, expected)
+		}
+	}
+}

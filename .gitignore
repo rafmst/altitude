@@ -16,3 +16,5 @@ backend/import-mysql
 deploy/umbrel/.env
 deploy/umbrel/data/
 deploy/umbrel/backups/
+
+deploy/umbrel/native/registry-data/
