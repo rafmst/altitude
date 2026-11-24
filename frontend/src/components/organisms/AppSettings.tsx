@@ -1,3 +1,4 @@
+import { useServerConnection } from "../../lib/serverConnection";
 import { AppIconSelector } from "../molecules/AppIconSelector";
 import { SecuritySettings } from "./SecuritySettings";
 import { settingsMenus } from "../../constants/settingsNavigation";
@@ -45,6 +46,7 @@ export function AppSettings({
   onBack: () => void;
   onSignOut: () => Promise<void>;
 }) {
+  const server = useServerConnection();
   const shortcuts = [
     { label: "Open workspace selector", key: "P", super: true, shift: true },
     {
@@ -74,6 +76,19 @@ export function AppSettings({
             Make the task view feel right for you. Preferences are saved on this
             device.
           </p>
+          {server && (
+            <section className="settings-card" aria-label="Server connection">
+              <div className="settings-option">
+                <div>
+                  <strong>Server</strong>
+                  <p className="server-address">
+                    {server.url.replace(/\/api$/, "")}
+                  </p>
+                </div>
+                <Button onClick={server.changeServer}>Change server</Button>
+              </div>
+            </section>
+          )}
           <section className="settings-card">
             <label className="settings-option">
               <div>
@@ -145,7 +160,9 @@ export function AppSettings({
       )}
       {section === "about" && (
         <>
-          <p className="settings-intro">A personal space for lists and tasks.</p>
+          <p className="settings-intro">
+            A personal space for lists and tasks.
+          </p>
           <section className="settings-card" aria-label="App information">
             <h2>Altitude</h2>
             <div className="settings-option">

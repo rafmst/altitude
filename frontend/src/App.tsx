@@ -261,17 +261,25 @@ export default function App() {
     workspaceEditor,
   ]);
   useEffect(() => {
+    let active = true;
     api
       .restore()
       .then(async (ok) => {
+        if (!active) return;
         if (ok) {
           const w = await api.workspace();
+          if (!active) return;
           setData(w);
           setListId(w.lists[0]?.id || 0);
           setMode(w.workspace ? "account" : "setup");
         } else setMode("auth");
       })
-      .catch(() => setMode("auth"));
+      .catch(() => {
+        if (active) setMode("auth");
+      });
+    return () => {
+      active = false;
+    };
   }, []);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {

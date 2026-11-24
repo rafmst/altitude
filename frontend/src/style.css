@@ -2428,3 +2428,22 @@ main {
 .app-icon-option:disabled { cursor: wait; opacity: .65; }
 .app-icon-error { color: var(--text); font-size: 13px; }
 @media (max-width: 600px) { .app-icon-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.server-help { color: var(--text-muted); font-size: 13px; line-height: 1.5; }
+.server-connection-summary { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+.server-connection-summary span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 12px; }
+.server-connection-summary button { flex-shrink: 0; }
+.server-address { overflow-wrap: anywhere; }
+
+.server-card #server-url:focus {
+  outline: none;
+  box-shadow: none;
+}
+.server-card #server-url:focus-visible {
+  border-color: var(--border-strong);
+}
+.server-card .server-cancel {
+  display: flex;
+  width: fit-content;
+  margin: 12px auto 0;
+}

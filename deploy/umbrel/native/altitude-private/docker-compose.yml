@@ -3,6 +3,7 @@ services:
     environment:
       APP_HOST: altitude-private_web_1
       APP_PORT: 8080
+      PROXY_AUTH_WHITELIST: /api/*
   db:
     # The bundle renderer replaces these references with immutable registry digests.
     image: localhost:5099/altitude-postgres:bundle
@@ -22,7 +23,7 @@ services:
     image: localhost:5099/altitude-api:bundle
     environment:
       DATABASE_URL: postgres://altitude:${APP_ALTITUDE_DB_PASSWORD}@altitude-private_db_1:5432/altitude?sslmode=disable
-      COOKIE_SECURE: '1'
+      COOKIE_SECURE: '0'
       ALLOW_SAME_ORIGIN: '1'
       # Do not inherit the development cross-origin allowlist.
       ALLOWED_ORIGINS: https://altitude.invalid

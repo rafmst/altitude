@@ -1,12 +1,15 @@
 #[cfg(desktop)]
 mod app_icon;
 use serde::Serialize;
-use tauri::State;
+use tauri::{Manager, State};
+mod server;
+use std::sync::Mutex;
 
-struct ApiClient {
+struct Connection {
     client: reqwest::Client,
-    base: String,
+    base: Option<String>,
 }
+struct ApiClient(Mutex<Connection>);
 #[derive(Serialize)]
 struct ApiResponse {
     status: u16,
@@ -51,9 +54,17 @@ async fn api_request(
         "DELETE" => reqwest::Method::DELETE,
         _ => return Err("Invalid method".into()),
     };
-    let mut request = state
-        .client
-        .request(verb, format!("{}{}", state.base, path));
+    let (client, base) = {
+        let connection = state
+            .0
+            .lock()
+            .map_err(|_| "Could not read the server connection")?;
+        (
+            connection.client.clone(),
+            connection.base.clone().ok_or("Choose your server first")?,
+        )
+    };
+    let mut request = client.request(verb, format!("{base}{path}"));
     if let Some(token) = access {
         request = request.bearer_auth(token);
     }
@@ -72,26 +83,72 @@ async fn api_request(
     Ok(ApiResponse { status, body })
 }
 
+#[cfg(desktop)]
+#[tauri::command]
+fn get_server_url(state: State<'_, ApiClient>) -> Result<Option<String>, String> {
+    Ok(state
+        .0
+        .lock()
+        .map_err(|_| "Could not read the server connection")?
+        .base
+        .clone())
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+async fn set_server_url(
+    app: tauri::AppHandle,
+    state: State<'_, ApiClient>,
+    url: String,
+) -> Result<String, String> {
+    let base = server::normalize(&url)?;
+    let client = server::client()?;
+    server::check(&client, &base).await?;
+    let mut connection = state
+        .0
+        .lock()
+        .map_err(|_| "Could not change the server connection")?;
+    let path = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "Could not find app configuration")?
+        .join("server.json");
+    server::save(&path, &base)?;
+    // A new client has a fresh cookie jar. Never carry a session to a different server.
+    *connection = Connection {
+        client,
+        base: Some(base.clone()),
+    };
+    Ok(base)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let base = option_env!("ALTITUDE_API_URL")
-        .unwrap_or("http://127.0.0.1:8080/api")
-        .trim_end_matches('/')
-        .to_string();
-    assert!(
-        cfg!(debug_assertions) || base.starts_with("https://"),
-        "Set ALTITUDE_API_URL to your HTTPS API URL before building a release"
-    );
-    let client = reqwest::Client::builder()
-        .cookie_store(true)
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(30))
-        .build()
-        .expect("Could not configure API client");
-    let builder = tauri::Builder::default().manage(ApiClient { client, base });
+    let builder = tauri::Builder::default();
+    #[cfg(mobile)]
+    let builder = {
+        let base = option_env!("ALTITUDE_API_URL")
+            .unwrap_or("http://127.0.0.1:8080/api")
+            .trim_end_matches('/')
+            .to_string();
+        assert!(
+            cfg!(debug_assertions) || base.starts_with("https://"),
+            "Set ALTITUDE_API_URL to your HTTPS API URL before building a mobile release"
+        );
+        builder.manage(ApiClient(Mutex::new(Connection {
+            client: server::client().expect("Could not configure API client"),
+            base: Some(base),
+        })))
+    };
     #[cfg(desktop)]
     let builder = builder
         .setup(|app| {
+            let path = app.path().app_config_dir()?.join("server.json");
+            let base = server::load(&path).unwrap_or(None);
+            app.manage(ApiClient(Mutex::new(Connection {
+                client: server::client().map_err(std::io::Error::other)?,
+                base,
+            })));
             if let Err(error) = app_icon::initialize(app.handle()) {
                 eprintln!("Could not restore the app icon: {error}");
             }
@@ -99,6 +156,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             api_request,
+            get_server_url,
+            set_server_url,
             app_icon::get_app_icon,
             app_icon::set_app_icon
         ]);

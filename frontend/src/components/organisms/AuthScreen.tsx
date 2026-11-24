@@ -1,3 +1,4 @@
+import { useServerConnection } from "../../lib/serverConnection";
 import { Button } from "../atoms/Button";
 import { useState, type FormEvent } from "react";
 import { AltitudeLogo } from "../atoms/AltitudeLogo";
@@ -9,6 +10,7 @@ export function AuthScreen({
 }: {
   onAuthenticated: () => Promise<void>;
 }) {
+  const server = useServerConnection();
   const [register, setRegister] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -54,6 +56,19 @@ export function AuthScreen({
             ? "A simple space for your lists and tasks."
             : "Sign in to your lists and tasks."}
         </p>
+        {server && (
+          <div className="server-connection-summary">
+            <span title={server.url}>{server.url.replace(/\/api$/, "")}</span>
+            <Button
+              variant="ghost"
+              size="small"
+              disabled={busy}
+              onClick={server.changeServer}
+            >
+              Change server
+            </Button>
+          </div>
+        )}
         {register && (
           <label>
             Name

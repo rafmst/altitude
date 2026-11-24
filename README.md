@@ -123,20 +123,24 @@ The standalone Kotlin + Jetpack Compose app lives in [`mobile/android/`](mobile/
 
 ## Desktop with Tauri
 
-The UI is React + TypeScript organized into `src/components/atoms` (`StatusIcon`), `src/components/molecules` (`TaskRow`), and `src/components/organisms` (`TaskDetail`). Rust provides the native shell and a fixed-destination HTTP client. The Go API serves all platforms.
+The UI is React + TypeScript organized into `src/components/atoms` (`StatusIcon`), `src/components/molecules` (`TaskRow`), and `src/components/organisms` (`TaskDetail`). Rust provides the native shell and an HTTP client bound to your selected server. The Go API serves all platforms.
 
 ```sh
 cd frontend
 npm run tauri dev
 ```
 
-For a release, set the Rust compile-time `ALTITUDE_API_URL` to your actual HTTPS API before building:
+The desktop app asks for your server URL before sign-in. Enter the HTTP or HTTPS address of your Altitude deployment, including its port (for the native Umbrel package, for example `http://server.long-shiner.ts.net:8788`). Server roots and URLs ending in `/api` are both accepted. Altitude checks the API before saving the URL in the native app configuration; it does not store login credentials there. On later launches it reconnects to that server. Change it from the sign-in screen or **Settings → General → Server**. Switching servers clears the device's current session and workspace selection.
 
 ```sh
-ALTITUDE_API_URL=https://tasks.example.com/api npm run tauri build
+npm run tauri build
 ```
 
-The native bridge accepts only relative API paths and known HTTP methods. It disables redirects and keeps the refresh cookie inside Rust's memory-only cookie jar. Access tokens are kept in JS memory. Native sessions survive frontend reloads while the process runs, but require sign-in after quitting the app. Persistent OS-keystore storage is a future enhancement; refresh tokens are not written into localStorage or plaintext files.
+Desktop builds accept HTTP for private LAN/Tailscale servers and HTTPS where configured. HTTPS uses trusted system/public certificates; certificate checks are never silently bypassed. The web app continues to use its current origin, and the Tauri mobile experiment retains its compile-time `ALTITUDE_API_URL` setting.
+
+The native bridge accepts only relative API paths and known HTTP methods. It disables redirects and keeps the refresh cookie inside Rust's memory-only cookie jar. Access tokens remain in JS memory. Native sessions survive frontend reloads while the process runs, but require sign-in after quitting or switching servers. Tokens are not written into localStorage or plaintext files.
+
+When connecting to the native Umbrel app, the package must whitelist `/api/*` through Umbrel's outer login gate. The prepared package includes this setting; Altitude's API still enforces its own account authentication. Existing installations need the updated package configuration before a desktop client can connect. The browser UI remains behind Umbrel login.
 
 The existing Tauri mobile tooling remains available for experimentation. Native Android development now lives in `mobile/android/`. The Tauri commands below still require platform SDK setup, generated mobile projects, signing, and target testing:
 
@@ -164,7 +168,7 @@ Persist `ANDROID_HOME` and `NDK_HOME` in your shell configuration. A package ski
 
 During `tauri android dev`, the startup hook automatically maps the debug app’s local API port back to the development machine using `adb reverse` (port 8080 by default). Start the backend with `docker compose up -d api db`. This keeps the API bound to the computer’s loopback interface while allowing the connected phone to access it through ADB. Custom loopback ports in `ALTITUDE_API_URL` are forwarded too; remote API URLs skip this step. If multiple authorized devices are connected, select one with `ANDROID_SERIAL`.
 
-USB forwarding is cleared when the phone disconnects. Restart Android development to restore it, or run `adb reverse tcp:8080 tcp:8080` manually after reconnecting. A standalone debug APK also needs that mapping when it uses the default local API. For iOS devices or testing without ADB, set the Rust compile-time `ALTITUDE_API_URL` to a reachable API address. Release builds require HTTPS. Desktop builds need the target OS toolchain; mobile builds need Android SDK/NDK or Xcode respectively.
+USB forwarding is cleared when the phone disconnects. Restart Android development to restore it, or run `adb reverse tcp:8080 tcp:8080` manually after reconnecting. A standalone debug APK also needs that mapping when it uses the default local API. For iOS devices or testing without ADB, set the Rust compile-time `ALTITUDE_API_URL` to a reachable API address. Tauri mobile release builds require HTTPS. Desktop builds need the target OS toolchain; mobile builds need Android SDK/NDK or Xcode respectively.
 
 ## Authentication
 
@@ -192,7 +196,7 @@ TEST_DATABASE_URL='postgres://user:password@localhost:5432/altitude_test?sslmode
 
 PostgreSQL Go tests create and remove isolated schemas within the specified test database. Without `TEST_DATABASE_URL`, database tests are skipped. Goose migrations are checked for repeatability. Tests exercise concurrent refresh replay, atomic rate limits, concurrent appends, malformed requests and deletion rollback.
 
-Frontend checks remain `npm run build` and the scripts documented below. Native release builds need separate target-device verification.
+Frontend checks remain `npm run build` and the scripts documented below. Native release builds need separate target-device verification. Desktop server-session isolation checks: `node frontend/scripts/test-server-connection.mjs`.
 
 ## Schema history
 

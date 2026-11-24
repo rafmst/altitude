@@ -20,7 +20,7 @@ support: https://tangled.org/rafms.eu/altitude
 port: 8788
 gallery: []
 path: ""
-requiresHttps: true
+requiresHttps: false
 defaultUsername: ""
 defaultPassword: ""
 submitter: rafms.eu

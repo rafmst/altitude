@@ -1,8 +1,8 @@
 # Altitude as a private Umbrel app
 
-This package installs **Altitude with its logo on the Umbrel dashboard**. Umbrel handles app login protection, HTTPS, start/stop/restart, and the persistent app-data directory. Altitude keeps its own account login and workspace setup. Nothing is submitted to the official store or pushed to a public registry, and Umbrel does not need access to your Tangled repository.
+This package installs **Altitude with its logo on the Umbrel dashboard**. Umbrel handles app login protection, start/stop/restart, and the persistent app-data directory. Altitude keeps its own account login and workspace setup. Nothing is submitted to the official store or pushed to a public registry, and Umbrel does not need access to your Tangled repository.
 
-Prepared for umbrelOS 2.0.1 on Intel/AMD. The package requests Umbrel HTTPS and opens on port **8788**. Your old standalone deployment uses port 8787, so the two are separate installations with separate databases. Existing standalone data is not imported automatically.
+Prepared for umbrelOS 2.0.1 on Intel/AMD. The package opens on port **8788** and supports HTTP for private LAN/Tailscale use, as well as HTTPS when available. Your old standalone deployment uses port 8787, so the two are separate installations with separate databases. Existing standalone data is not imported automatically.
 
 ## Why there is a local registry
 
@@ -47,7 +47,7 @@ sudo env STORE_PATH=/actual/official/store/checkout ./install-native.sh
 
 This is Umbrel's developer sideload method, rather than adding a public community store. A store refresh can discard the source copy; the installed app keeps its separate package/data. Rerun the update installer to stage it again before an update. An install failure can leave a staged package; after inspecting `apps.state` and logs, use the documented update/recovery path rather than deleting app data.
 
-Once Umbrel reports the app ready, refresh its dashboard. Open **Altitude**, sign in to Umbrel if asked, then create your Altitude account and workspace. The launch URL uses HTTPS on port 8788. Complete Umbrel's normal certificate/trust setup if your browser does not already trust the server's HTTPS certificate; do not disable certificate checks. Web access through the Umbrel dashboard is the default. Native companion clients are not configured to bypass Umbrel authentication.
+Once Umbrel reports the app ready, refresh its dashboard. Open **Altitude**, sign in to Umbrel if asked, then create your Altitude account and workspace. The launch URL supports HTTP on port 8788. If you choose HTTPS instead, use a certificate trusted by your devices. Web access through the Umbrel dashboard is the default. The `/api/*` routes are whitelisted through Umbrel’s outer login gate so the desktop client can connect. These routes still use Altitude’s account authentication and rate limits; the browser UI remains behind Umbrel login. Enter `http://server.long-shiner.ts.net:8788` in the desktop app. Existing native installations need the updated package applied with `./install-native.sh update` before this works.
 
 ## Check installation
 
@@ -59,7 +59,7 @@ sudo umbreld client apps.logs.query --appId altitude-private
 sudo umbreld client apps.restart.mutate --appId altitude-private
 ```
 
-Verify the dashboard logo, HTTPS launch, account/workspace creation, saved tasks, and persistence after restarting through Umbrel. The package uses `${APP_DATA_DIR}/data/postgres` and declares `storage.dataRoot: data`. A stable database password is derived from Umbrel's app seed; there are no committed credentials. The opt-in same-origin API mode compares the browser Origin with the preserved Host, supporting Umbrel hostnames, LAN IPs and Tailscale IPs without a wildcard CORS policy. Cookies require HTTPS.
+Verify the dashboard logo, HTTP launch, account/workspace creation, saved tasks, and persistence after restarting through Umbrel. The package uses `${APP_DATA_DIR}/data/postgres` and declares `storage.dataRoot: data`. A stable database password is derived from Umbrel's app seed; there are no committed credentials. The opt-in same-origin API mode compares the browser Origin with the preserved Host, supporting Umbrel hostnames, LAN IPs and Tailscale IPs without a wildcard CORS policy. Refresh cookies are HttpOnly and SameSite=Strict, with Secure disabled to support this private HTTP deployment. If you later require HTTPS exclusively, enable Secure cookies and `requiresHttps` together.
 
 ## Updates and recovery
 
@@ -85,7 +85,7 @@ Do not import a standalone backup into an already initialized database. If migra
 
 ## Verification boundary
 
-Local image builds, origin checks, registry push/pull, and container smoke checks can be performed without changing your Umbrel. Final dashboard rendering, Umbrel login/HTTPS routing, and the actual `umbreld` install/update lifecycle must be verified on the device. Local Compose checks alone are not proof of a successful native Umbrel installation.
+Local image builds, origin checks, registry push/pull, and container smoke checks can be performed without changing your Umbrel. Final dashboard rendering, Umbrel login and HTTP/HTTPS routing, and the actual `umbreld` install/update lifecycle must be verified on the device. Local Compose checks alone are not proof of a successful native Umbrel installation.
 
 References: [Umbrel packaging](https://github.com/getumbrel/umbrel-apps/blob/master/.agents/skills/umbrel-package-app/SKILL.md), [developer sideload and verification](https://github.com/getumbrel/umbrel-apps/blob/master/.agents/skills/umbrel-test-app/SKILL.md), and [Umbrel's image pull implementation](https://github.com/getumbrel/umbrel/blob/master/packages/umbreld/source/modules/utilities/docker-pull.ts).
 

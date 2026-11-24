@@ -2,7 +2,7 @@ import { savedBrowserIcon, updateFavicon } from "./constants/appIcons";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { isTauri } from "@tauri-apps/api/core";
-import App from "./App";
+import { DesktopConnection } from "./components/organisms/DesktopConnection";
 import { migrateBrandPreferences } from "./branding";
 import { detectPlatform } from "./lib/platform";
 import "./style.css";
@@ -22,6 +22,6 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
         aria-hidden="true"
       />
     )}
-    <App />
+    <DesktopConnection />
   </React.StrictMode>,
 );
