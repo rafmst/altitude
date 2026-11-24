@@ -9,10 +9,9 @@ import java.net.HttpURLConnection
 import java.net.URI
 
 /** A single session owns its cookies. No credentials are written to disk. */
-class AltitudeApi {
+class AltitudeApi(private val base: String = BuildConfig.API_URL) {
     private val cookies = CookieManager(null, CookiePolicy.ACCEPT_ORIGINAL_SERVER)
     private var access: String? = null
-    private val base = BuildConfig.API_URL
 
     fun clearSession() { access = null; cookies.cookieStore.removeAll() }
 
@@ -70,3 +69,11 @@ class AltitudeApi {
 }
 
 class SessionExpired : IllegalStateException("Your session expired. Please sign in again.")
+
+fun normalizeServerUrl(input: String): String {
+    val uri = try { URI(input.trim()) } catch (_: Exception) { throw IllegalArgumentException("Enter a complete HTTP or HTTPS server URL.") }
+    require(uri.scheme in listOf("http", "https") && !uri.host.isNullOrBlank() && uri.port in -1..65535) { "Enter a complete HTTP or HTTPS server URL." }
+    require(uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null) { "Use a URL without credentials, a query, or a fragment." }
+    require(uri.rawPath.orEmpty().trimEnd('/') in listOf("", "/api")) { "Use the server address, optionally ending in /api." }
+    return "${uri.scheme}://${uri.rawAuthority}/api"
+}

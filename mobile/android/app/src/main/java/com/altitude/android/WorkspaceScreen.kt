@@ -55,7 +55,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
     fun newTask() { model.dismissError(); selected = null; editing = true }
 
     if (settingsOpen) {
-        AppSettingsScreen { settingsOpen = false }
+        AppSettingsScreen(model) { settingsOpen = false }
         return
     }
 

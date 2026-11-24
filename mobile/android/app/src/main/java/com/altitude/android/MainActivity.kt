@@ -18,7 +18,8 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.safeDrawingPadding().imePadding()) {
                         if (model.showLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent)
                         model.error?.let { ErrorBanner(it, model::dismissError) }
-                        if (model.signedIn) WorkspaceScreen(model) else SignInScreen(model)
+                        if (model.serverUrl == null || model.editingServer) ServerConnectionScreen(model)
+                        else if (model.signedIn) WorkspaceScreen(model) else SignInScreen(model)
                     }
                 }
             }

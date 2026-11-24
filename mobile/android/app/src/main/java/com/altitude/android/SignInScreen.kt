@@ -44,6 +44,8 @@ fun SignInScreen(model: WorkspaceViewModel) {
                             Text(if (register) "Create your account" else "Welcome back", style = MaterialTheme.typography.headlineMedium)
                             Text(if (register) "A simple space for your lists and tasks." else "Sign in to your lists and tasks.", style = MaterialTheme.typography.bodyMedium, color = MutedInk)
                         }
+                        Text(model.serverUrl.orEmpty().removeSuffix("/api"), color = MutedInk, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = model::changeServer, enabled = !model.busy) { Text("Change server") }
                         if (register) AuthField("Name", name, { name = it }, !model.busy)
                         AuthField("Email", email, { email = it }, !model.busy, keyboardType = KeyboardType.Email)
                         key(register) {

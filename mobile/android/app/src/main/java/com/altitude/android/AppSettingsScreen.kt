@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppSettingsScreen(onBack: () -> Unit) {
+fun AppSettingsScreen(model: WorkspaceViewModel, onBack: () -> Unit) {
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
     fun back() { if (aboutOpen) aboutOpen = false else onBack() }
     BackHandler { back() }
@@ -42,6 +42,10 @@ fun AppSettingsScreen(onBack: () -> Unit) {
                 Text("Version ${BuildConfig.VERSION_NAME}")
                 Text("Build ${BuildConfig.VERSION_CODE}", color = MutedInk)
             } else {
+                Text("Server", style = MaterialTheme.typography.titleMedium)
+                Text(model.serverUrl.orEmpty().removeSuffix("/api"), color = MutedInk)
+                TextButton(onClick = model::changeServer, enabled = !model.busy) { Text("Change server") }
+                HorizontalDivider(color = Border)
                 TextButton(onClick = { aboutOpen = true }) {
                     Icon(Icons.Default.Info, null, Modifier.size(18.dp))
                     Text("About the app", Modifier.padding(start = 8.dp))

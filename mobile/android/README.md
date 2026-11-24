@@ -37,7 +37,9 @@ For a hosted server:
 ./gradlew :app:assembleRelease -PALTITUDE_API_URL=https://tasks.example.com/api
 ```
 
-Release builds block cleartext HTTP and still require your own signing configuration before distribution. Do not commit signing keys or `local.properties`.
+On first launch, enter the Server URL and tap Connect. The app checks the API and saves the address on this device. Change it from sign-in or Settings; connecting clears the previous session. HTTP is supported for private LAN and Tailscale servers, including release builds. Use HTTPS for public servers. The build-time URL supplies the initial field value.
+
+Release builds require your own signing configuration before distribution. Do not commit signing keys or `local.properties`.
 
 ## Included
 

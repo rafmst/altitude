@@ -3,7 +3,8 @@ package com.altitude.android
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -14,8 +15,26 @@ data class NamedItem(val id: Int, val name: String, val color: String = "#9271df
 data class Task(val id: Int, val listId: Int, val title: String, val description: String, val status: String, val priority: String, val dueDate: String)
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 
-class WorkspaceViewModel : ViewModel() {
-    private val api = AltitudeApi()
+class WorkspaceViewModel(application: Application) : AndroidViewModel(application) {
+    private val preferences = application.getSharedPreferences("server", 0)
+    var serverUrl by mutableStateOf(preferences.getString("url", null)); private set
+    var editingServer by mutableStateOf(false); private set
+    private var api = AltitudeApi(serverUrl ?: BuildConfig.API_URL)
+    fun changeServer() { if (!busy) { error = null; editingServer = true } }
+    fun cancelServerChange() { if (!busy) { error = null; editingServer = false } }
+    fun connectServer(input: String) = run {
+        val normalized = normalizeServerUrl(input)
+        val candidate = AltitudeApi(normalized)
+        check(candidate.request("/health").optString("status") == "ok") { "This address did not return a healthy Altitude API." }
+        val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            preferences.edit().putString("url", normalized).commit()
+        }
+        check(saved) { "Could not save the server address." }
+        reset()
+        api = candidate
+        serverUrl = normalized
+        editingServer = false
+    }
     var userName by mutableStateOf(""); private set
     var userEmail by mutableStateOf(""); private set
     var userAvatar by mutableStateOf<String?>(null); private set
