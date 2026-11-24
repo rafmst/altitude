@@ -12,6 +12,7 @@ output="$(cd -- "$output" && pwd)"
 cp -R "$DEPLOY_DIR/native/altitude-private" "$output/altitude-private"
 cp "$DEPLOY_DIR/native/registry-compose.yaml" "$output/registry-compose.yaml"
 cp "$DEPLOY_DIR/native/install-native.sh" "$output/install-native.sh"
+cp "$DEPLOY_DIR/native/update-native.sh" "$output/update-native.sh"
 cp "$DEPLOY_DIR/native/update-icon.sh" "$output/update-icon.sh"
 cp "$DEPLOY_DIR/native/README.md" "$output/NATIVE-README.md"
 python3 - "$REPO_DIR" "$output" "$tag" <<'PY'

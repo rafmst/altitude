@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Build and deploy a private native Umbrel update, with a mandatory server-side backup.
+set -euo pipefail
+REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+target=${UMBREL_SSH_TARGET:-umbrel@server.long-shiner.ts.net}
+bundle=
+usage() {
+    cat <<'HELP'
+Usage: ./umbrel-update [--bundle DIRECTORY] [--host USER@HOST]
+
+Build the current checkout and update the existing native Umbrel app.
+Default server: umbrel@server.long-shiner.ts.net
+--bundle DIRECTORY  Reuse prebuilt native images instead of building.
+--host USER@HOST    Override the SSH destination.
+
+The server makes a database/configuration backup before updating. SSH and sudo
+may ask for authentication. Nothing is published; existing app data is retained.
+HELP
+}
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --help|-h) usage; exit 0 ;;
+        --bundle|--host)
+            [ "$#" -ge 2 ] || { usage >&2; exit 1; }
+            if [ "$1" = --bundle ]; then bundle=$2; else target=$2; fi
+            shift 2 ;;
+        *) echo "Unknown option: $1" >&2; usage >&2; exit 1 ;;
+    esac
+done
+case "$target" in ''|-*|*[!a-zA-Z0-9_.@:-]*) echo 'Use a plain SSH destination such as umbrel@server.long-shiner.ts.net.' >&2; exit 1 ;; esac
+for tool in ssh scp python3; do command -v "$tool" >/dev/null || { echo "Missing tool: $tool" >&2; exit 1; }; done
+# Read-only preflight: do not build a large image bundle when SSH is unavailable.
+ssh "$target" 'command -v docker >/dev/null && command -v umbreld >/dev/null && command -v python3 >/dev/null && command -v flock >/dev/null && command -v tar >/dev/null' || {
+    echo 'Could not reach Umbrel or a required server tool is missing. No update was started.' >&2
+    exit 1
+}
+release="update-$(date -u +%Y%m%d%H%M%S)-$RANDOM"
+if [ -z "$bundle" ]; then
+    bundle="$REPO_DIR/.local/umbrel-$release"
+    "$REPO_DIR/deploy/umbrel/build-native-bundle.sh" "$bundle"
+fi
+bundle="$(cd -- "$bundle" && pwd)"
+for file in images.tar.gz registry-image.tar.gz IMAGE_TAG PLATFORM registry-compose.yaml altitude-private/umbrel-app.yml altitude-private/docker-compose.yml; do
+    [ -f "$bundle/$file" ] || { echo "Not a complete native bundle: missing $file" >&2; exit 1; }
+done
+# Upload an isolated release, never synchronise or delete the live app-data directory.
+mkdir -p "$REPO_DIR/.local"
+upload=$(mktemp -d "$REPO_DIR/.local/umbrel-upload.XXXXXX")
+cleanup() { rm -rf -- "$upload"; }
+trap cleanup EXIT
+python3 - "$bundle" "$upload" <<'PY'
+import os, pathlib, shutil, sys
+source, target = map(pathlib.Path, sys.argv[1:])
+for name in ['images.tar.gz', 'registry-image.tar.gz', 'IMAGE_TAG', 'PLATFORM', 'registry-compose.yaml']:
+    try:
+        os.link(source / name, target / name)
+    except OSError:
+        shutil.copy2(source / name, target / name)
+shutil.copytree(source / 'altitude-private', target / 'altitude-private')
+PY
+# Always use the current backup-aware installer, even with an older image bundle.
+cp "$REPO_DIR/deploy/umbrel/native/install-native.sh" "$upload/install-native.sh"
+cp "$REPO_DIR/deploy/umbrel/native/update-native.sh" "$upload/update-native.sh"
+remote="altitude-native/releases/$release"
+ssh "$target" "mkdir -p 'altitude-native/releases' && mkdir '$remote'"
+scp -r "$upload/." "$target:$remote/"
+# Stable registry/backup storage is two levels above the immutable uploaded release.
+ssh -t "$target" "cd '$remote' && registry_dir=\$(cd ../.. && pwd) && sudo env ALTITUDE_REGISTRY_DIR=\"\$registry_dir\" ./update-native.sh"
+echo "Altitude update completed on $target."

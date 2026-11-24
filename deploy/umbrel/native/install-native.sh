@@ -7,6 +7,12 @@ if [ "$(id -u)" -ne 0 ]; then echo 'Run this script on Umbrel with sudo.' >&2; e
 for tool in docker umbreld gzip python3; do command -v "$tool" >/dev/null || { echo "Missing tool: $tool" >&2; exit 1; }; done
 mode=${1:-install}
 case "$mode" in install|update) ;; *) echo 'Usage: sudo ./install-native.sh [install|update]' >&2; exit 1 ;; esac
+if [ "$mode" = update ] && [ "${ALTITUDE_BACKED_UP_UPDATE:-0}" != 1 ]; then
+    exec "$BUNDLE_DIR/update-native.sh"
+fi
+package_dir=${ALTITUDE_PACKAGE_DIR:-$BUNDLE_DIR/altitude-private}
+registry_dir=${ALTITUDE_REGISTRY_DIR:-$BUNDLE_DIR}
+
 store_path=${STORE_PATH:-/home/umbrel/umbrel/app-stores/getumbrel-umbrel-apps-github-53f74447}
 if [ ! -d "$store_path/.git" ]; then
     echo 'Official Umbrel app-store checkout not found. Set STORE_PATH to its actual path.' >&2
@@ -26,9 +32,9 @@ if [ "$mode" = update ] && [ ! -f "$app_data/umbrel-app.yml" ]; then
 fi
 # Default to a different app port than the old standalone deployment (8787).
 # Check the proposed port before installing. During update Umbrel already owns it.
-app_port=$(python3 - <<'PYPORT'
-import pathlib, re
-match = re.search(r'^port: ([0-9]+)$', pathlib.Path('altitude-private/umbrel-app.yml').read_text(), re.MULTILINE)
+app_port=$(python3 - "$package_dir/umbrel-app.yml" <<'PYPORT'
+import pathlib, re, sys
+match = re.search(r'^port: ([0-9]+)$', pathlib.Path(sys.argv[1]).read_text(), re.MULTILINE)
 if not match or not 1024 <= int(match[1]) <= 65535 or 40000 <= int(match[1]) <= 49999:
     raise SystemExit('Manifest must declare a valid, non-reserved app port.')
 print(match[1])
@@ -41,7 +47,7 @@ fi
 
 gzip -dc images.tar.gz | docker image load
 gzip -dc registry-image.tar.gz | docker image load
-docker compose -f registry-compose.yaml up -d
+docker compose --project-directory "$registry_dir" -f "$BUNDLE_DIR/registry-compose.yaml" up -d
 python3 - <<'PY'
 import time, urllib.request
 for attempt in range(60):
@@ -68,7 +74,7 @@ done
 # Capture immutable registry digests only after all private pushes have succeeded.
 staging=$(mktemp -d "$store_path/.altitude-package.XXXXXX")
 trap 'rm -rf -- "$staging"' EXIT
-cp -R altitude-private/. "$staging/"
+cp -R "$package_dir/." "$staging/"
 find "$staging" -name .gitkeep -delete
 python3 - "$staging/docker-compose.yml" "$tag" <<'PY'
 import pathlib, re, subprocess, sys
@@ -91,6 +97,7 @@ cp -R "$staging/." "$store_path/altitude-private/"
 chown -R 1000:1000 "$store_path/altitude-private"
 umbreld client appStore.registry.query >/dev/null
 if [ "$mode" = update ]; then
+    if [ -n "${ALTITUDE_UPDATE_STARTED_FILE:-}" ]; then : > "$ALTITUDE_UPDATE_STARTED_FILE"; fi
     umbreld client apps.update.mutate --appId altitude-private
 else
     umbreld client apps.install.mutate --appId altitude-private

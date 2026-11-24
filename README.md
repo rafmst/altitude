@@ -107,6 +107,29 @@ DELETE FROM auth_attempts WHERE resets_at < EXTRACT(EPOCH FROM now())::bigint;
 
 Used refresh records remain until expiry so replay can revoke their token family.
 
+## Updating Altitude on Umbrel
+
+From the repository root on your computer, run:
+
+```sh
+./umbrel-update
+```
+
+This builds the **current local checkout**, copies a private release to `umbrel@server.long-shiner.ts.net`, makes a verified PostgreSQL backup and configuration archive, and updates the existing native `altitude-private` app through Umbrel. Docker must be running locally; SSH and sudo may ask for authentication. The app has a short maintenance pause after the upload, while its backup and update are applied.
+
+The command preserves the existing database directory, database credentials, app ID, browser port, and HTTP/HTTPS cookie policy. It keeps the private registry at `~/altitude-native/registry-data/`, with uploaded releases under `~/altitude-native/releases/`. It never uninstalls the app, removes its volumes, or replaces its data with an empty database. It applies only to the native Umbrel installation, not the older standalone Compose deployment.
+
+Recovery files are retained on the server under `~/altitude-native/backups/<timestamp>/`: `database.dump` (PostgreSQL custom format), `database-contents.txt`, and `package.tar.gz` (installed configuration, excluding the live database directory). Backups are restricted to the administrator; keep an additional copy off the server. The update aborts if its backup fails and resumes the previous containers if no migration has started. After a migration/update failure, it keeps the backup and reports the error instead of attempting an unsafe automatic database rollback. Successful completion requires Umbrel to report the app ready and the updated API/database health check to pass.
+
+To reuse an already built native bundle or choose a different SSH destination:
+
+```sh
+./umbrel-update --bundle .local/umbrel-native
+./umbrel-update --host umbrel@another-server
+```
+
+Run `./umbrel-update --help` for options. This command does not pull Git changes, publish images, or perform PostgreSQL major-version upgrades. See [the native deployment guide](deploy/umbrel/native/README.md) for initial installation and recovery details.
+
 ## App versions
 
 Both apps show their installed version under **Settings → About the app**. Versions use `major.minor.patch`, starting at `0.1.0`.

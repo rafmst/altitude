@@ -25,9 +25,9 @@ The default target is `linux/amd64`, matching this Umbrel. For ARM hardware, set
 From your computer:
 
 ```sh
-ssh umbrel@umbrel.local 'mkdir -p ~/altitude-native'
-scp -r .local/umbrel-native/. umbrel@umbrel.local:altitude-native/
-ssh umbrel@umbrel.local
+ssh -t umbrel@server.long-shiner.ts.net 'mkdir -p ~/altitude-native'
+scp -r .local/umbrel-native/. umbrel@server.long-shiner.ts.net:altitude-native/
+ssh -t umbrel@server.long-shiner.ts.net
 ```
 
 On Umbrel:
@@ -63,13 +63,19 @@ Verify the dashboard logo, HTTP launch, account/workspace creation, saved tasks,
 
 ## Updates and recovery
 
-1. Back up the app database and package before updating. Umbrel can manage app-data backups; also keep a logical PostgreSQL backup for migration recovery.
-2. Build a new native bundle locally with a new image tag (the default is a timestamp).
-3. Copy its files into the **same** `~/altitude-native` directory without deleting `registry-data/`.
-4. Run `sudo ./install-native.sh update`. This pushes the new private images, stages the package and calls Umbrel's update lifecycle. Data is not reset, and the password derivation stays stable.
-5. Verify login, saved tasks and restart behavior again.
+The easiest update runs from the repository root on your development computer:
 
-If a fresh installation failed before Umbrel created its installed manifest, inspect the failed app using the commands above. If there is no app-data directory and only a source package remains, move that one staged package out of the store checkout before retrying `install`. Do not remove an app-data directory or database to clear the guard. For an installed app with an error, retain its data and use `update` after resolving the reported cause.
+```sh
+./umbrel-update
+```
+
+It targets `umbrel@server.long-shiner.ts.net` by default, builds the current checkout, uploads an isolated release, and runs the backup-aware updater on Umbrel. Use `--bundle .local/umbrel-native` to skip rebuilding, or `--host user@host` to change servers. The command retains the existing native database, credentials, browser port and HTTP/HTTPS cookie policy. It refuses overlapping updates and database major-version changes. See [the main README](../../../README.md#updating-altitude-on-umbrel) for the full workflow.
+
+Registry storage remains under `~/altitude-native/registry-data`, even though each update is uploaded under `~/altitude-native/releases/<release>`. Backups go to `~/altitude-native/backups/<timestamp>/`. Each backup includes a PostgreSQL custom-format dump and the installed package/configuration, excluding the live data directory. App writers are stopped while the backup is made. A failed backup or image preparation resumes the previous containers; after the Umbrel update/migration is invoked, failures retain the backup and require inspection rather than an automatic database restore.
+
+For a manual update, copy the new bundle into your existing `~/altitude-native` directory **without deleting** `registry-data/`, then run `sudo ./install-native.sh update`. Current installers route that command through `update-native.sh` for the same backup and validation checks. If invoking `update-native.sh` from a separate release directory, set `ALTITUDE_REGISTRY_DIR` to the original absolute `~/altitude-native` path so it reuses the existing registry and backup storage. Keep the app ready and its existing database running before starting an update.
+
+If an update fails, use `sudo umbreld client apps.state.query --appId altitude-private` and `sudo umbreld client apps.logs.query --appId altitude-private` to inspect it. Before restoring anything, retain the current database and the printed recovery directory. Test `database.dump` in a separate empty PostgreSQL 17 database using `pg_restore`; do not import it over a populated live database. The updater does not delete an app-data directory to clear an error, and it does not automatically roll back database migrations.
 
 Keep previous bundles and database backups for rollback. Selecting older images alone may not reverse a database migration. Registry data is not part of Altitude's Umbrel app-data backup; retain the native bundle so it can be rebuilt independently. Removing the native app through Umbrel does not remove this separately managed registry. Stop the registry only when no installs or updates need it.
 
