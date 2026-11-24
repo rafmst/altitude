@@ -1,0 +1,268 @@
+import type { useDragOrder } from "../../hooks/useDragOrder";
+import { isSuperPressed } from "../../lib/keyboardModifiers";
+import { Button } from "../atoms/Button";
+import { AlignLeft, ArrowUpRight } from "../atoms/AppIcons";
+import { ConfirmationModal } from "./ConfirmationModal";
+import { DueDatePicker } from "./DueDatePicker";
+import { StatusPicker } from "./StatusPicker";
+import { useEffect, useRef, useState, type MouseEventHandler } from "react";
+import { listColors } from "../../constants/listAppearance";
+import { PriorityPicker } from "./PriorityPicker";
+import { StatusIcon } from "../atoms/StatusIcon";
+import type { Task, Status, Priority } from "../../types";
+export function TaskRow({
+  task,
+  dragProps,
+  move,
+  taskId,
+  selected = false,
+  onSelect,
+  onHover,
+  onContextMenu,
+  editRequest = 0,
+  showId = false,
+  open,
+  toggle,
+  rename,
+  onError,
+  changeStatus,
+  changePriority,
+  changeDueDate,
+  autoEdit = false,
+  onCancel,
+  onCreateNext,
+  listColor = listColors[0][1],
+}: {
+  task: Task;
+  dragProps?: ReturnType<ReturnType<typeof useDragOrder>["itemProps"]>;
+  move?: (direction: -1 | 1) => void;
+  taskId?: string;
+  selected?: boolean;
+  onSelect?: (individual: boolean) => void;
+  onContextMenu?: MouseEventHandler<HTMLDivElement>;
+  editRequest?: number;
+  onHover?: (hovered: boolean) => void;
+  listColor?: string;
+  showId?: boolean;
+  autoEdit?: boolean;
+  onCancel?: () => void;
+  onCreateNext?: (title: string) => Promise<void>;
+  open: (title?: string) => void;
+  toggle: () => void;
+  rename: (title: string) => Promise<void>;
+  onError: (error: unknown) => void;
+  changeStatus: (status: Status) => Promise<void>;
+  changePriority: (priority: Priority) => Promise<void>;
+  changeDueDate: (date: string | null) => Promise<void>;
+}) {
+  const [title, setTitle] = useState(task.title);
+  const [editing, setEditing] = useState(autoEdit);
+  const [saving, setSaving] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const active = useRef(autoEdit);
+  const pending = useRef(false);
+  const [showDiscard, setShowDiscard] = useState(false);
+  const discarding = useRef(false);
+  useEffect(() => {
+    if (!active.current) setTitle(task.title);
+  }, [task.title]);
+  useEffect(() => {
+    if (autoEdit) {
+      input.current?.focus();
+      input.current?.select();
+    }
+  }, [autoEdit]);
+  useEffect(() => {
+    if (!editRequest || pending.current) return;
+    active.current = true;
+    setEditing(true);
+    input.current?.focus();
+    input.current?.select();
+  }, [editRequest]);
+  const cancel = () => {
+    active.current = false;
+    setEditing(false);
+    setTitle(task.title);
+    onCancel?.();
+  };
+  const begin = () => {
+    if (pending.current) return;
+    active.current = true;
+    setEditing(true);
+  };
+  async function commit(createNext = false) {
+    if (!active.current || pending.current || discarding.current) return false;
+    const next = title.trim();
+    if (!next || next === task.title) {
+      cancel();
+      return true;
+    }
+    active.current = false;
+    pending.current = true;
+    setSaving(true);
+    setEditing(false);
+    try {
+      await (createNext && onCreateNext ? onCreateNext(next) : rename(next));
+      setTitle(next);
+      return true;
+    } catch (error) {
+      onError(error);
+      if (autoEdit) {
+        active.current = true;
+        setEditing(true);
+        input.current?.focus();
+      } else setTitle(task.title);
+      return false;
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  }
+  return (
+    <div
+      {...(!editing ? dragProps : {})}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (
+          !editing &&
+          event.altKey &&
+          (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+          move
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          move(event.key === "ArrowUp" ? -1 : 1);
+        }
+      }}
+      onMouseDownCapture={(event) => {
+        if (
+          (event.shiftKey || isSuperPressed(event)) &&
+          onSelect &&
+          event.button === 0
+        )
+          event.preventDefault();
+      }}
+      onClickCapture={(event) => {
+        if ((event.shiftKey || isSuperPressed(event)) && onSelect) {
+          event.preventDefault();
+          event.stopPropagation();
+          onSelect(isSuperPressed(event));
+        }
+      }}
+      onContextMenu={onContextMenu}
+      onMouseEnter={() => onHover?.(true)}
+      onMouseLeave={() => onHover?.(false)}
+      className={
+        "task-row " +
+        (task.status === "Done" ? "completed " : "") +
+        (selected ? "task-selected" : "")
+      }
+    >
+      <StatusIcon status={task.status} onClick={toggle} />
+      <div className="task-name-cell">
+        {showId && task.id > 0 && (
+          <span className="task-id">{taskId ?? String(task.id)}</span>
+        )}
+        <input
+          ref={input}
+          className={"task-title" + (editing ? " task-title-editing" : "")}
+          aria-label={`Task title: ${task.title}`}
+          title="Click to rename"
+          value={title}
+          readOnly={!editing || saving}
+          maxLength={240}
+          aria-busy={saving}
+          onChange={(e) => setTitle(e.target.value)}
+          onClick={begin}
+          onBlur={() => {
+            void commit();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              if (pending.current) return;
+              if (autoEdit && title.trim()) {
+                discarding.current = true;
+                setShowDiscard(true);
+              } else {
+                cancel();
+                input.current?.blur();
+              }
+            }
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (e.nativeEvent.isComposing) return;
+              if (!active.current) begin();
+              else if (autoEdit) void commit(true);
+              else input.current?.blur();
+            }
+            if (e.key === "F2") {
+              e.preventDefault();
+              begin();
+            }
+          }}
+        />
+        {task.description.trim() && (
+          <span
+            className="task-description-indicator"
+            role="img"
+            aria-label="Has description"
+            title="Has description"
+          >
+            <AlignLeft size={14} />
+          </span>
+        )}
+      </div>
+      {showDiscard && (
+        <ConfirmationModal
+          title="Discard unsaved changes?"
+          description="Your unsaved changes will be discarded."
+          confirmLabel="Discard"
+          listColor={listColor}
+          initialFocus="confirm"
+          onConfirm={cancel}
+          onCancel={() => {
+            discarding.current = false;
+            setShowDiscard(false);
+          }}
+        />
+      )}
+      <StatusPicker
+        status={task.status}
+        label={`Change status: ${task.title}`}
+        onChange={changeStatus}
+        onError={onError}
+      />
+      <PriorityPicker
+        priority={task.priority}
+        label={`Change priority: ${task.title}`}
+        onChange={changePriority}
+        onError={onError}
+      />
+      <DueDatePicker
+        value={task.due_date}
+        label={`Due date: ${task.title}`}
+        onChange={changeDueDate}
+        onError={onError}
+      />
+      {!autoEdit && (
+        <Button
+          className="task-open"
+          aria-label={`Open task details: ${task.title}`}
+          title="Open task details"
+          disabled={saving}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={async () => {
+            if (pending.current) return;
+            const next = title.trim() || task.title;
+            if (active.current && !(await commit())) return;
+            open(next);
+          }}
+        >
+          <ArrowUpRight size={14} />
+        </Button>
+      )}
+    </div>
+  );
+}

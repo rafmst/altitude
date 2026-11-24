@@ -1,0 +1,7 @@
+#!/usr/bin/env php
+<?php
+require dirname(__DIR__).'/vendor/autoload.php';
+(new Symfony\Component\Dotenv\Dotenv())->bootEnv(dirname(__DIR__).'/.env');
+$db=(new App\Service\Database())->get();
+(new App\Service\Migrator())->migrate($db);
+echo "Schema ready.\n";

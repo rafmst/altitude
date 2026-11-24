@@ -1,0 +1,94 @@
+package com.altitude.android
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class NamedItem(val id: Int, val name: String, val color: String = "#9271df", val description: String = "", val favorite: Boolean = false, val icon: String = "orbit", val favoritePosition: Int = Int.MAX_VALUE)
+data class Task(val id: Int, val listId: Int, val title: String, val description: String, val status: String, val priority: String, val dueDate: String)
+private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+
+class WorkspaceViewModel : ViewModel() {
+    private val api = AltitudeApi()
+    var userName by mutableStateOf(""); private set
+    var userEmail by mutableStateOf(""); private set
+    var userAvatar by mutableStateOf<String?>(null); private set
+    var signedIn by mutableStateOf(false); private set
+    var busy by mutableStateOf(false); private set
+    var showLoading by mutableStateOf(false); private set
+    var error by mutableStateOf<String?>(null); private set
+    var workspaces by mutableStateOf(emptyList<NamedItem>()); private set
+    var lists by mutableStateOf(emptyList<NamedItem>()); private set
+    var tasks by mutableStateOf(emptyList<Task>()); private set
+    var workspaceId by mutableStateOf<Int?>(null); private set
+    var listId by mutableStateOf<Int?>(null); private set
+
+    fun dismissError() { error = null }
+    private fun run(showProgress: Boolean = true, action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        showLoading = showProgress
+        error = null
+        viewModelScope.launch {
+            try { action() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (e is SessionExpired) reset()
+                error = e.message ?: "Could not connect to the server."
+            } finally { busy = false; showLoading = false }
+        }
+    }
+    fun authenticate(register: Boolean, name: String, email: String, password: String, confirmation: String) = run {
+        api.authenticate(register, name.trim(), email.trim(), password, confirmation)
+        signedIn = true
+        load()
+    }
+    fun logout() = run { try { api.logout() } finally { reset() } }
+    private fun reset() {
+        userAvatar = null; userEmail = ""; userName = ""; signedIn = false; workspaceId = null; listId = null
+        workspaces = emptyList(); lists = emptyList(); tasks = emptyList()
+        api.clearSession()
+    }
+    private fun scope(path: String) = path + (workspaceId?.let { "?workspace_id=$it" } ?: "")
+    private suspend fun load(id: Int? = workspaceId) {
+        val data = api.request("/workspace" + (id?.let { "?workspace_id=$it" } ?: ""))
+        val user = data.optJSONObject("user")
+        userName = user?.optString("name").orEmpty()
+        userEmail = user?.optString("email").orEmpty()
+        userAvatar = user?.takeUnless { it.isNull("avatar") }?.optString("avatar")?.takeIf { it.isNotBlank() }
+        workspaceId = data.optJSONObject("workspace")?.getInt("id")
+        workspaces = data.getJSONArray("workspaces").objects().map { NamedItem(it.getInt("id"), it.getString("name"), it.optString("color", "#9271df"), it.optString("description"), it.optBoolean("is_favorite"), it.optString("icon", "orbit"), it.optInt("favorite_position", Int.MAX_VALUE)) }
+        lists = data.getJSONArray("lists").objects().map { NamedItem(it.getInt("id"), it.getString("name"), it.optString("color", "#9271df"), it.optString("description"), it.optBoolean("is_favorite"), it.optString("icon", "orbit"), it.optInt("favorite_position", Int.MAX_VALUE)) }
+        if (lists.none { it.id == listId }) listId = lists.firstOrNull()?.id
+        tasks = data.getJSONArray("tasks").objects().map {
+            Task(it.getInt("id"), it.getInt("list_id"), it.getString("title"), it.optString("description"), it.getString("status"), it.getString("priority"), if (it.isNull("due_date")) "" else it.getString("due_date"))
+        }
+    }
+    fun refresh() = run { load() }
+    fun selectWorkspace(id: Int) = run { load(id) }
+    fun selectList(id: Int) { listId = id }
+    fun createWorkspace(name: String, done: () -> Unit) = run {
+        val created = api.request("/workspaces", "POST", JSONObject().put("name", name.trim()))
+        load(created.getInt("id")); done()
+    }
+    fun createList(name: String, done: () -> Unit) = run {
+        api.request(scope("/lists"), "POST", JSONObject().put("name", name.trim()))
+        load(); done()
+    }
+    fun saveTask(task: Task?, title: String, description: String, status: String, priority: String, due: String, parent: Int, done: () -> Unit) = run {
+        val body = JSONObject().put("list_id", parent).put("title", title.trim()).put("description", description)
+            .put("status", status).put("priority", priority).put("due_date", due.trim().ifEmpty { null } ?: JSONObject.NULL)
+        api.request(scope(task?.let { "/tasks/${it.id}" } ?: "/tasks"), if (task == null) "POST" else "PATCH", body)
+        load(); done()
+    }
+    fun toggle(task: Task) = run(showProgress = false) {
+        api.request(scope("/tasks/${task.id}"), "PATCH", JSONObject().put("status", if (task.status == "Done") "Backlog" else "Done"))
+        load()
+    }
+}

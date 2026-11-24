@@ -1,0 +1,74 @@
+name: altitude
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: altitude
+      POSTGRES_USER: altitude
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-altitude_local_only}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U altitude -d altitude"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  api:
+    build: ./backend
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      DATABASE_URL: postgres://altitude:${DB_PASSWORD:-altitude_local_only}@db:5432/altitude?sslmode=disable
+      COOKIE_SECURE: '0'
+      ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://tauri.localhost,tauri://localhost
+    depends_on:
+      db:
+        condition: service_healthy
+    init: true
+    restart: unless-stopped
+  web:
+    image: node:24-alpine
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+      - web_modules:/app/node_modules
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    environment:
+      API_PROXY_TARGET: http://api:8080
+    ports: ["127.0.0.1:5173:5173"]
+    depends_on: [api]
+  # Start only when converting an existing local MySQL volume. Never use down -v.
+  mysql-legacy:
+    image: mysql:8.4
+    profiles: [migration]
+    environment:
+      MYSQL_DATABASE: height
+      MYSQL_USER: height
+      MYSQL_PASSWORD: ${LEGACY_DB_PASSWORD:-height_local_only}
+      MYSQL_ROOT_PASSWORD: ${LEGACY_MYSQL_ROOT_PASSWORD:-root_local_only}
+    volumes:
+      - mysql_legacy_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  import-mysql:
+    build: ./backend
+    profiles: [migration]
+    entrypoint: [import-mysql]
+    environment:
+      DATABASE_URL: postgres://altitude:${DB_PASSWORD:-altitude_local_only}@db:5432/altitude?sslmode=disable
+      MYSQL_DSN: height:${LEGACY_DB_PASSWORD:-height_local_only}@tcp(mysql-legacy:3306)/height?charset=utf8mb4
+    depends_on:
+      db:
+        condition: service_healthy
+      mysql-legacy:
+        condition: service_healthy
+volumes:
+  postgres_data:
+    name: altitude_postgres_data
+  mysql_legacy_data:
+    external: true
+    name: capstone_mysql_data
+  web_modules:
+    name: capstone_web_modules

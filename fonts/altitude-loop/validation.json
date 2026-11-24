@@ -1,0 +1,28 @@
+{
+  "ttf": {
+    "characters": 43,
+    "glyphs": 44,
+    "uppercase": false,
+    "GPOSKerning": true,
+    "family": "Altitude Loop",
+    "style": "Bold"
+  },
+  "otf": {
+    "characters": 43,
+    "glyphs": 44,
+    "uppercase": false,
+    "GPOSKerning": true,
+    "family": "Altitude Loop",
+    "style": "Bold"
+  },
+  "woff2": {
+    "characters": 43,
+    "glyphs": 44,
+    "uppercase": false,
+    "GPOSKerning": true,
+    "family": "Altitude Loop",
+    "style": "Bold"
+  },
+  "rendering": "All 42 visible glyphs rendered successfully through FreeType using both TTF and OTF.",
+  "browser": "Live browser preview could not be verified because the browser tool runtime was unavailable."
+}

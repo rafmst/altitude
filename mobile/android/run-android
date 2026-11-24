@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ANDROID_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd -- "$ANDROID_DIR/../.." && pwd)"
+cd "$ROOT_DIR"
+
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+for tool in docker curl java scrcpy; do
+    command -v "$tool" >/dev/null || fail "Missing $tool. Install it before running ./android-usb."
+done
+
+SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+if command -v adb >/dev/null; then
+    ADB_BIN="$(command -v adb)"
+else
+    ADB_BIN="$SDK_DIR/platform-tools/adb"
+fi
+[[ -x "$ADB_BIN" ]] || fail "ADB not found. Install Android SDK platform-tools or set ANDROID_HOME."
+"$ADB_BIN" -d get-state >/dev/null 2>&1 || fail "Connect exactly one USB Android device, unlock it, enable USB debugging, and accept the debugging prompt."
+
+printf '\nStarting the local backend…\n'
+docker compose up -d --build db api
+api_ready=false
+for ((attempt = 0; attempt < 60; attempt++)); do
+    if curl --fail --silent --max-time 2 http://127.0.0.1:8080/api/health >/dev/null; then
+        api_ready=true
+        break
+    fi
+    sleep 1
+done
+[[ "$api_ready" == true ]] || fail "Backend did not become ready. Check: docker compose logs api db"
+
+printf '\nBuilding Android…\n'
+ANDROID_HOME="$SDK_DIR" "$ANDROID_DIR/gradlew" -p "$ANDROID_DIR" \
+    :app:assembleDebug -PALTITUDE_API_URL=http://127.0.0.1:8080/api
+
+printf '\nInstalling and opening Altitude on USB…\n'
+"$ADB_BIN" -d reverse tcp:8080 tcp:8080
+"$ADB_BIN" -d install -r "$ANDROID_DIR/app/build/outputs/apk/debug/app-debug.apk"
+"$ADB_BIN" -d shell am start -n com.altitude.android/.MainActivity
+printf '\nAltitude is open. Sign in again if the app restarted.\n'
+
+printf '\nOpening USB screen mirroring…\n'
+ADB="$ADB_BIN" scrcpy --select-usb

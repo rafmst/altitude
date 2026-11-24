@@ -1,0 +1,61 @@
+import { statuses, type Task } from "../types";
+
+export type TaskSort =
+  | "custom"
+  | "oldest"
+  | "newest"
+  | "az"
+  | "za"
+  | "status"
+  | "priority"
+  | "due_date";
+export function compareTasks(sort: TaskSort, descending = false) {
+  return (a: Task, b: Task) => {
+    let order = 0;
+    switch (sort) {
+      case "custom":
+        order = (a.position ?? a.id) - (b.position ?? b.id);
+        break;
+      case "oldest":
+        order = a.id - b.id;
+        break;
+      case "newest":
+        order = b.id - a.id;
+        break;
+      case "az":
+        order = a.title.localeCompare(b.title);
+        break;
+      case "za":
+        order = b.title.localeCompare(a.title);
+        break;
+      case "status":
+        order = statuses.indexOf(a.status) - statuses.indexOf(b.status);
+        break;
+      case "priority": {
+        const priorities = ["High", "Medium", "Low", "None"];
+        order = priorities.indexOf(a.priority) - priorities.indexOf(b.priority);
+        break;
+      }
+      case "due_date":
+        // Undated tasks remain last in either direction.
+        if (!a.due_date || !b.due_date)
+          return a.due_date ? -1 : b.due_date ? 1 : a.id - b.id;
+        order = a.due_date.localeCompare(b.due_date);
+    }
+    return (descending ? -order : order) || a.id - b.id;
+  };
+}
+
+export function moveItem(
+  ids: number[],
+  source: number,
+  target?: number,
+  after = false,
+): number[] {
+  if (!ids.includes(source) || source === target) return ids;
+  const next = ids.filter((id) => id !== source);
+  const index = target === undefined ? next.length : next.indexOf(target);
+  if (index < 0) return ids;
+  next.splice(index + (target !== undefined && after ? 1 : 0), 0, source);
+  return next;
+}

@@ -1,0 +1,11 @@
+{
+  "bundle": {
+    "resources": {
+      "icons/apple/Assets.car": "Assets.car",
+      "icons/apple/Altitude.icns": "Altitude.icns"
+    },
+    "macOS": {
+      "infoPlist": "Info.macos.plist"
+    }
+  }
+}

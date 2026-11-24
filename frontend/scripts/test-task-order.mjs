@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { readFile, writeFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import ts from "typescript";
+
+// Run the actual TypeScript helper without adding a frontend test framework.
+const temporary = await mkdtemp(join(tmpdir(), "altitude-order-"));
+try {
+  for (const name of ["types", "lib/taskOrder"]) {
+    const source = await readFile(
+      new URL(`../src/${name}.ts`, import.meta.url),
+      "utf8",
+    );
+    const compiled = ts.transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.ESNext,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText;
+    await writeFile(
+      join(temporary, name.includes("/") ? "order.mjs" : "types.mjs"),
+      compiled.replace('"../types"', '"./types.mjs"'),
+    );
+  }
+  const { moveItem, compareTasks } = await import(join(temporary, "order.mjs"));
+  assert.deepEqual(moveItem([1, 2, 3, 4], 4, 2), [1, 4, 2, 3]);
+  assert.deepEqual(moveItem([1, 2, 3, 4], 1, 3, true), [2, 3, 1, 4]);
+  assert.deepEqual(moveItem([1, 2, 3], 1), [2, 3, 1]);
+  assert.deepEqual(moveItem([1, 2, 3], 2, 2), [1, 2, 3]);
+  assert.deepEqual(moveItem([1, 2, 3], 9, 1), [1, 2, 3]);
+  assert.deepEqual(moveItem([1, 2, 3], 1, 9), [1, 2, 3]);
+  const tasks = [
+    {
+      id: 1,
+      position: 2,
+      title: "Alpha",
+      status: "Done",
+      priority: "None",
+      due_date: null,
+    },
+    {
+      id: 2,
+      position: 0,
+      title: "Bravo",
+      status: "Backlog",
+      priority: "High",
+      due_date: "2026-12-01",
+    },
+    {
+      id: 3,
+      position: 1,
+      title: "Charlie",
+      status: "In progress",
+      priority: "Low",
+      due_date: "2026-12-10",
+    },
+  ];
+  const order = (sort, descending = false) =>
+    [...tasks].sort(compareTasks(sort, descending)).map((task) => task.id);
+  assert.deepEqual(order("custom"), [2, 3, 1]);
+  assert.deepEqual(order("az"), [1, 2, 3]);
+  assert.deepEqual(order("az", true), [3, 2, 1]);
+  assert.deepEqual(order("status"), [2, 3, 1]);
+  assert.deepEqual(order("priority"), [2, 3, 1]);
+  assert.deepEqual(order("due_date"), [2, 3, 1]);
+  assert.deepEqual(order("due_date", true), [3, 2, 1]);
+  assert.deepEqual(order("oldest"), [1, 2, 3]);
+  assert.deepEqual(order("newest"), [3, 2, 1]);
+  assert.deepEqual(
+    [...tasks]
+      .map((task) => ({ ...task, position: 0 }))
+      .sort(compareTasks("custom"))
+      .map((task) => task.id),
+    [1, 2, 3],
+  );
+  console.log(
+    "PASS: task ordering, insertion, invalid targets, sort directions, undated tasks, and stable ties.",
+  );
+} finally {
+  await rm(temporary, { recursive: true, force: true });
+}

@@ -1,0 +1,23 @@
+{
+  "fill": {
+    "automatic-gradient": "extended-srgb:0.09000,0.09800,0.12200,1.00000"
+  },
+  "groups": [
+    {
+      "name": "Altitude",
+      "layers": [
+        {
+          "image-name": "logo.svg",
+          "name": "Six-colour a",
+          "glass": false
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}

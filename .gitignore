@@ -1,0 +1,14 @@
+node_modules/
+vendor/
+dist/
+var/
+.env.local
+.env.*.local
+.DS_Store
+frontend/src-tauri/target/
+*.tsbuildinfo
+frontend/src-tauri/gen/
+
+.local/
+backend/api
+backend/import-mysql

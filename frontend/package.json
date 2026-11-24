@@ -1,0 +1,38 @@
+{
+  "name": "altitude",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:tauri": "node scripts/dev-tauri.mjs",
+    "build": "node scripts/check-version.mjs && tsc -b && vite build",
+    "tauri": "tauri",
+    "icons:sync": "node scripts/sync-icons.mjs",
+    "icons:generate": "node scripts/generate-icons.mjs && npm run icons:sync"
+  },
+  "dependencies": {
+    "@gravity-ui/icons": "^2.23.1",
+    "@tauri-apps/api": "^2.9.0",
+    "@tiptap/core": "^3.34.0",
+    "@tiptap/extension-placeholder": "^3.34.0",
+    "@tiptap/markdown": "^3.34.0",
+    "@tiptap/pm": "^3.34.0",
+    "@tiptap/react": "^3.34.0",
+    "@tiptap/starter-kit": "^3.34.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.9.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "prettier": "^3.10.1",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

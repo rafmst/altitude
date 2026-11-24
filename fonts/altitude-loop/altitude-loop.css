@@ -1,0 +1,8 @@
+@font-face {
+  font-family: "Altitude Loop";
+  src: url("./AltitudeLoop-Bold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+/* Apply with font-family: "Altitude Loop", sans-serif; font-weight: 700; */
