@@ -11,3 +11,8 @@ frontend/src-tauri/gen/
 .local/
 backend/api
 backend/import-mysql
+
+# Private Umbrel deployment state and image bundles
+deploy/umbrel/.env
+deploy/umbrel/data/
+deploy/umbrel/backups/

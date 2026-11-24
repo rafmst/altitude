@@ -84,6 +84,8 @@ Before accepting writes, verify account sign-in, workspace/list/task contents an
 
 ## Production
 
+For a private deployment on your Umbrel server without publishing code or Docker images, see [the private Umbrel deployment guide](deploy/umbrel/README.md). It includes production web/API images, an offline image bundle, persistent PostgreSQL storage, and backup/update instructions.
+
 Run the Go binary or container behind an HTTPS reverse proxy, with the compiled React assets served on the same origin. Route `/api/*` to the Go service.
 
 ```sh

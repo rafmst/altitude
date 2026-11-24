@@ -1,0 +1,50 @@
+name: altitude-private
+services:
+  db:
+    image: postgres:17-alpine
+    pull_policy: never
+    environment:
+      POSTGRES_DB: altitude
+      POSTGRES_USER: altitude
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run ./configure.sh first}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U altitude -d altitude"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  api:
+    image: altitude-api:${ALTITUDE_IMAGE_TAG:-private}
+    pull_policy: never
+    environment:
+      DATABASE_URL: postgres://altitude:${DB_PASSWORD:?Run ./configure.sh first}@db:5432/altitude?sslmode=disable
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?Run ./configure.sh first}
+    networks: [backend]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/api/health]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 10
+    restart: unless-stopped
+  web:
+    image: altitude-web:${ALTITUDE_IMAGE_TAG:-private}
+    pull_policy: never
+    ports:
+      - "${BIND_IP:-127.0.0.1}:${HTTP_PORT:-8787}:8080"
+    networks: [frontend, backend]
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+networks:
+  frontend:
+  backend:
+    internal: true
