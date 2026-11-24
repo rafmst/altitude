@@ -53,7 +53,7 @@ Vite proxies `/api` to port 8080. `HTTP_ADDR` overrides the Go server address. T
 
 Stop API writes and take a MySQL backup before importing. Keep the original MySQL volume until you have verified PostgreSQL and your backups. Do not run `docker compose down -v` during conversion.
 
-The importer expects the latest flat-list MySQL schema. Older installations must run the archived `backend/legacy/bin/migrate` with the old PHP runtime first. It copies users, workspaces, lists, tasks, token families and throttling records; preserves IDs, password hashes, avatars, date-only due dates and both list orders; and resets PostgreSQL ID sequences. It verifies row counts and commits all data in one transaction. A populated target is rejected, and MySQL is never modified by the importer.
+The importer expects the latest flat-list MySQL schema. Older schemas must be upgraded to that schema before importing; this repository does not include the historical MySQL migration tooling. It copies users, workspaces, lists, tasks, token families and throttling records; preserves IDs, password hashes, avatars, date-only due dates and both list orders; and resets PostgreSQL ID sequences. It verifies row counts and commits all data in one transaction. A populated target is rejected, and MySQL is never modified by the importer.
 
 For the existing local `capstone_mysql_data` volume:
 
@@ -76,7 +76,7 @@ Before accepting writes, verify account sign-in, workspace/list/task contents an
 
 ## Production
 
-Run the Go binary or container behind an HTTPS reverse proxy, with the compiled React assets served on the same origin. Route `/api/*` to the Go service. Ordinary PHP-only shared hosting cannot run this API.
+Run the Go binary or container behind an HTTPS reverse proxy, with the compiled React assets served on the same origin. Route `/api/*` to the Go service.
 
 ```sh
 cd backend
@@ -162,13 +162,13 @@ Access tokens are random opaque bearer tokens valid for 15 minutes. Refresh toke
 
 ## Verification
 
-Run the full backend suite with Go, Docker and PHP CLI + PDO PostgreSQL installed:
+Run the backend suite with Go and Docker installed:
 
 ```sh
 ./backend/tests/run.sh
 ```
 
-This builds the Go API, creates a separate ephemeral PostgreSQL test stack, runs race tests, vet and 257 HTTP contract assertions, then removes the test stack. Override `API_TEST_PORT` or `API_TEST_DB_PORT` if the default ports 18080/15432 are occupied. It does not use the development database.
+This builds the Go API, creates a separate ephemeral PostgreSQL test stack, runs Go race tests and vet, then removes the test stack. Override `API_TEST_PORT` or `API_TEST_DB_PORT` if the default ports 18080/15432 are occupied. It does not use the development database.
 
 Individual Go checks:
 
@@ -182,20 +182,11 @@ TEST_DATABASE_URL='postgres://user:password@localhost:5432/altitude_test?sslmode
 
 PostgreSQL Go tests create and remove isolated schemas within the specified test database. Without `TEST_DATABASE_URL`, database tests are skipped. Goose migrations are checked for repeatability. Tests exercise concurrent refresh replay, atomic rate limits, concurrent appends, malformed requests and deletion rollback.
 
-The complete original API parity suite is retained as an HTTP client in `backend/tests/contract.php`. It requires PHP CLI with PDO PostgreSQL only as a test tool, and a running Go API pointing to the same **disposable** database. It truncates that database’s application tables:
-
-```sh
-TEST_API_URL=http://localhost:18080/api \
-TEST_POSTGRES_DSN='pgsql:host=localhost;port=15432;dbname=altitude_test' \
-TEST_POSTGRES_USER=altitude TEST_POSTGRES_PASSWORD=altitude_local_only \
-php backend/tests/contract.php
-```
-
-The old PHP implementation and its migration fixtures remain under `backend/legacy/` for rollback/reference; they are excluded from the Go Docker build. Frontend checks remain `npm run build` and the scripts documented below. Native release builds need separate target-device verification.
+Frontend checks remain `npm run build` and the scripts documented below. Native release builds need separate target-device verification.
 
 ## Schema history
 
-The current PostgreSQL baseline includes all existing features: flat lists, account onboarding, multiple workspaces, avatars, favorites, custom ordering and three task statuses. New installations receive this schema automatically through Goose. MySQL’s old incremental migration history stays with the archived PHP implementation; it is not imported into Goose’s migration table.
+The current PostgreSQL baseline includes all existing features: flat lists, account onboarding, multiple workspaces, avatars, favorites, custom ordering and three task statuses. New installations receive this schema automatically through Goose. Historical MySQL migrations are not included or imported into Goose’s migration table.
 
 ## Interface preferences and icons
 

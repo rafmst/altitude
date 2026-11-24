@@ -82,7 +82,7 @@ func run() error {
 		cols := strings.Join(t.columns, ",")
 		rows, err := src.QueryxContext(ctx, "SELECT "+cols+" FROM "+t.name)
 		if err != nil {
-			return fmt.Errorf("%s: %w (upgrade the PHP schema before importing)", t.name, err)
+			return fmt.Errorf("%s: %w (source database must use the latest flat-list MySQL schema)", t.name, err)
 		}
 		count := 0
 		for rows.Next() {
