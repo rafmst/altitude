@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,6 +50,11 @@ fun AppSettingsScreen(model: WorkspaceViewModel, onBack: () -> Unit) {
                 TextButton(onClick = { aboutOpen = true }) {
                     Icon(Icons.Default.Info, null, Modifier.size(18.dp))
                     Text("About the app", Modifier.padding(start = 8.dp))
+                }
+                HorizontalDivider(color = Border)
+                TextButton(onClick = model::logout, enabled = !model.busy) {
+                    Icon(Icons.AutoMirrored.Filled.ExitToApp, null, Modifier.size(18.dp))
+                    Text("Sign out", Modifier.padding(start = 8.dp))
                 }
             }
         }

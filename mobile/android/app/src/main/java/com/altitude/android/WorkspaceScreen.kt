@@ -13,13 +13,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
@@ -31,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
-import kotlinx.coroutines.launch
+import androidx.activity.compose.BackHandler
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -39,17 +40,19 @@ import java.time.format.FormatStyle
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkspaceScreen(model: WorkspaceViewModel) {
-    val drawer = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
+    var listsOpen by rememberSaveable(model.serverUrl, model.userEmail) { mutableStateOf(true) }
     var query by rememberSaveable { mutableStateOf("") }
     var statusFilter by rememberSaveable { mutableStateOf("All statuses") }
     var naming by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Task?>(null) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = !listsOpen && !editing && !settingsOpen) { listsOpen = true }
+    val taskPrefixes = listTaskPrefixes(model.lists)
     val list = model.lists.firstOrNull { it.id == model.listId }
     val accent = listColor(list?.color ?: "#9271df")
     val favorites = model.lists.filter { it.favorite }.sortedBy { it.favoritePosition }
+    val tabLists = (favorites + model.lists.filterNot { it.favorite }).take(3)
     var completedLimit by rememberSaveable(model.serverUrl, model.userEmail, model.workspaceId, model.listId, query, statusFilter) { mutableStateOf(24) }
     val matching = model.tasks.filter {
         it.listId == model.listId && (it.title.contains(query, true) || it.description.contains(query, true)) &&
@@ -57,68 +60,25 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
     }.sortedBy { it.status == "Done" }
     val remainingCompleted = (matching.count { it.status == "Done" } - completedLimit).coerceAtLeast(0)
     var completedSeen = 0
-    val visible = matching.filter { it.status != "Done" || ++completedSeen <= completedLimit }
+    val paginated = matching.filter { it.status != "Done" || ++completedSeen <= completedLimit }
+    var collapsedParents by remember(model.serverUrl, model.userEmail, model.workspaceId) { mutableStateOf(emptySet<Int>()) }
+    val childCounts = model.tasks.groupingBy { it.parentId }.eachCount()
+    val contextParents = model.tasks.filter { candidate ->
+        candidate.listId == model.listId && paginated.any { it.parentId == candidate.id } && paginated.none { it.id == candidate.id }
+    }
+    val contextual = paginated + contextParents
+    val children = contextual.filter { it.parentId != null }.groupBy { it.parentId }
+    val visible = contextual.filter { it.parentId == null || contextual.none { parent -> parent.id == it.parentId } }
+        .flatMap { parent -> listOf(parent) + if (parent.id in collapsedParents) emptyList() else children[parent.id].orEmpty() }
     fun newTask() { model.dismissError(); selected = null; editing = true }
 
-    if (settingsOpen) {
-        AppSettingsScreen(model) { settingsOpen = false }
-        return
-    }
-
-    ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = !editing, drawerContent = {
-        ModalDrawerSheet(drawerContainerColor = Sidebar, drawerShape = RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp), modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth(.9f)) {
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                item {
-                    WorkspaceSelector(model.workspaces, model.workspaces.indexOfFirst { it.id == model.workspaceId }, !model.busy) {
-                        model.selectWorkspace(model.workspaces[it].id); query = ""
-                    }
-                    Spacer(Modifier.height(16.dp))
-                }
-                if (favorites.isNotEmpty()) {
-                    item { Text("Favorites", Modifier.padding(horizontal = 8.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, color = SecondaryInk) }
-                    items(favorites, key = { "favorite-${it.id}" }) { entry ->
-                        DrawerList(entry, entry.id == model.listId, !model.busy) { model.selectList(entry.id); query = ""; scope.launch { drawer.close() } }
-                    }
-                    item { Spacer(Modifier.height(12.dp)) }
-                }
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Lists", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = SecondaryInk)
-                        SmallIconButton(Icons.Default.Add, "Create list", !model.busy && model.workspaceId != null) { model.dismissError(); naming = "list" }
-                    }
-                }
-                items(model.lists.filterNot { it.favorite }, key = { it.id }) { entry ->
-                    DrawerList(entry, entry.id == model.listId, !model.busy) { model.selectList(entry.id); query = ""; scope.launch { drawer.close() } }
-                }
-                item {
-                    TextButton(onClick = { model.dismissError(); naming = "list" }, enabled = !model.busy && model.workspaceId != null) {
-                        Icon(Icons.Default.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("New list", color = MutedInk)
-                    }
-                    TextButton(onClick = { model.dismissError(); naming = "workspace" }, enabled = !model.busy) { Text("Create workspace", color = MutedInk) }
-                }
-            }
-            HorizontalDivider(color = Border)
-            TextButton(
-                onClick = { scope.launch { drawer.close(); settingsOpen = true } },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            ) {
-                Icon(Icons.Default.Settings, null, Modifier.size(18.dp))
-                Text("Settings", Modifier.padding(start = 8.dp))
-            }
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                UserAvatar(model.userName, model.userEmail, model.userAvatar)
-                Text(model.userName.ifEmpty { "Your account" }, Modifier.weight(1f).padding(horizontal = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                SmallIconButton(Icons.AutoMirrored.Filled.ExitToApp, "Sign out", !model.busy, model::logout)
-            }
-        }
-    }) {
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             floatingActionButton = {
-                if (list != null) {
+                if (!listsOpen && !settingsOpen && list != null) {
                     FloatingActionButton(
                         onClick = { if (!model.busy) newTask() },
-                        containerColor = accent,
+                        containerColor = Color.Black,
                         contentColor = Color.White,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.alpha(if (model.busy) .45f else 1f).semantics {
@@ -129,12 +89,21 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                 }
             },
             bottomBar = {
-                FavoriteTabs(favorites.take(3), model.listId, drawer.isOpen, !model.busy,
-                    openDrawer = { scope.launch { drawer.open() } },
-                    select = { id -> model.selectList(id); query = ""; statusFilter = "All statuses" })
+                WorkspaceTabs(tabLists, model.listId, listsOpen, settingsOpen, !model.busy,
+                    openSettings = { settingsOpen = true },
+                    openLists = { settingsOpen = false; listsOpen = true },
+                    select = { id -> model.selectList(id); settingsOpen = false; listsOpen = false; query = ""; statusFilter = "All statuses" })
             },
         ) { contentPadding ->
-        Column(Modifier.fillMaxSize().padding(contentPadding)) {
+        if (settingsOpen) {
+            Box(Modifier.fillMaxSize().padding(contentPadding)) {
+                AppSettingsScreen(model) { settingsOpen = false; listsOpen = true }
+            }
+        } else if (listsOpen) {
+            ListsPage(model, favorites, Modifier.padding(contentPadding),
+                select = { id -> model.selectList(id); listsOpen = false; query = ""; statusFilter = "All statuses" },
+                name = { model.dismissError(); naming = it })
+        } else Column(Modifier.fillMaxSize().padding(contentPadding)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     ListMark(accent, Modifier.size(17.dp), list?.icon ?: "orbit")
@@ -194,7 +163,9 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                         }
                     } else {
                         items(visible, key = { it.id }) { task ->
-                            TaskRow(task, !model.busy, model.completingTaskId == task.id, { model.toggle(task) }) { model.dismissError(); selected = task; editing = true }
+                            TaskRow(task, !model.busy, model.completingTaskId == task.id, { model.toggle(task) },
+                                taskId = taskReference(task, taskPrefixes), childCount = childCounts[task.id] ?: 0, expanded = task.id !in collapsedParents,
+                                collapse = { collapsedParents = if (task.id in collapsedParents) collapsedParents - task.id else collapsedParents + task.id }) { model.dismissError(); selected = task; editing = true }
                         }
                         if (remainingCompleted > 0) {
                             item(key = "load-completed") {
@@ -211,35 +182,37 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
             }
         }
         }
-    }
     naming?.let { kind -> NameDialog(model, kind, { naming = null }) }
-    if (editing) TaskEditor(model, selected) { editing = false }
+    if (editing) key(selected?.id) {
+        if (selected == null) NewTaskDialog(model) { editing = false }
+        else TaskEditor(model, selected, openTask = { selected = it }) { editing = false }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FavoriteTabs(favorites: List<NamedItem>, selectedId: Int?, drawerOpen: Boolean, enabled: Boolean,
-    openDrawer: () -> Unit, select: (Int) -> Unit) {
+private fun WorkspaceTabs(lists: List<NamedItem>, selectedId: Int?, listsOpen: Boolean, settingsOpen: Boolean, enabled: Boolean,
+    openSettings: () -> Unit, openLists: () -> Unit, select: (Int) -> Unit) {
     Column {
         HorizontalDivider(color = Border)
         NavigationBar(containerColor = Color.White, tonalElevation = 0.dp, windowInsets = WindowInsets(0)) {
             NavigationBarItem(
-                selected = drawerOpen || favorites.none { it.id == selectedId },
-                onClick = openDrawer,
-                icon = { Icon(Icons.Default.Menu, null, Modifier.size(22.dp)) },
-                label = { Text("Lists", maxLines = 1) },
-                modifier = Modifier.semantics { contentDescription = "Open workspaces and lists" },
+                selected = settingsOpen,
+                onClick = openSettings,
+                enabled = enabled,
+                icon = { Icon(Icons.Default.Settings, null, Modifier.size(22.dp)) },
+                label = { Text("Settings", maxLines = 1) },
                 colors = NavigationBarItemDefaults.colors(selectedIconColor = Ink, selectedTextColor = Ink,
                     unselectedIconColor = SecondaryInk, unselectedTextColor = SecondaryInk, indicatorColor = Sidebar),
             )
-            favorites.forEach { favorite ->
+            lists.forEach { favorite ->
                 key(favorite.id) {
                     val color = listColor(favorite.color)
                     val interactions = remember(favorite.id) { MutableInteractionSource() }
                     val hovered by interactions.collectIsHoveredAsState()
                     val pressed by interactions.collectIsPressedAsState()
                     val focused by interactions.collectIsFocusedAsState()
-                    val active = favorite.id == selectedId && !drawerOpen
+                    val active = favorite.id == selectedId && !listsOpen && !settingsOpen
                     val hoverTint = when {
                         !enabled || active -> Color.Transparent
                         pressed -> color.copy(alpha = .12f)
@@ -250,10 +223,22 @@ private fun FavoriteTabs(favorites: List<NamedItem>, selectedId: Int?, drawerOpe
                     NavigationBarItem(
                         selected = active,
                         interactionSource = interactions,
-                        modifier = Modifier.clip(SidebarControlShape).background(hoverTint),
                         onClick = { select(favorite.id) },
                         enabled = enabled,
-                        icon = { ListMark(if (enabled) color else color.copy(alpha = .45f), Modifier.size(22.dp), favorite.icon) },
+                        icon = {
+                            Box(Modifier.size(22.dp).drawBehind {
+                                val width = 64.dp.toPx()
+                                val height = 32.dp.toPx()
+                                drawRoundRect(
+                                    color = hoverTint,
+                                    topLeft = androidx.compose.ui.geometry.Offset((size.width - width) / 2, (size.height - height) / 2),
+                                    size = androidx.compose.ui.geometry.Size(width, height),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(height / 2),
+                                )
+                            }) {
+                                ListMark(if (enabled) color else color.copy(alpha = .45f), Modifier.size(22.dp), favorite.icon)
+                            }
+                        },
                         label = { Text(favorite.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         colors = NavigationBarItemDefaults.colors(selectedTextColor = lerp(Color(0xFF111827), color, .35f),
                             unselectedTextColor = SecondaryInk, indicatorColor = color.copy(alpha = 38f / 255f)),
@@ -261,19 +246,75 @@ private fun FavoriteTabs(favorites: List<NamedItem>, selectedId: Int?, drawerOpe
                     }
                 }
             }
+            NavigationBarItem(
+                selected = !settingsOpen && (listsOpen || lists.none { it.id == selectedId }),
+                onClick = openLists,
+                icon = { Icon(Icons.Default.List, null, Modifier.size(22.dp)) },
+                label = { Text("Lists", maxLines = 1) },
+                modifier = Modifier.semantics { contentDescription = "Open workspaces and lists" },
+                colors = NavigationBarItemDefaults.colors(selectedIconColor = Ink, selectedTextColor = Ink,
+                    unselectedIconColor = SecondaryInk, unselectedTextColor = SecondaryInk, indicatorColor = Sidebar),
+            )
         }
     }
 }
 
 @Composable
-private fun DrawerList(list: NamedItem, selected: Boolean, enabled: Boolean, select: () -> Unit) {
+private fun ListsPage(model: WorkspaceViewModel, favorites: List<NamedItem>, modifier: Modifier = Modifier,
+    select: (Int) -> Unit, name: (String) -> Unit) {
+    Column(modifier.fillMaxSize().background(Sidebar)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            UserAvatar(model.userName, model.userEmail, model.userAvatar)
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text(model.userName.ifEmpty { "Your account" }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (model.userEmail.isNotBlank()) Text(model.userEmail, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MutedInk)
+            }
+            SmallIconButton(Icons.Default.Refresh, "Refresh workspace", !model.busy, model::refresh)
+        }
+        HorizontalDivider(color = Border)
+        model.error?.let { ErrorBanner(it, model::dismissError) }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            item {
+                WorkspaceSelector(model.workspaces, model.workspaces.indexOfFirst { it.id == model.workspaceId }, !model.busy) {
+                    model.selectWorkspace(model.workspaces[it].id)
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+            if (favorites.isNotEmpty()) {
+                item { Text("Favorites", Modifier.padding(horizontal = 8.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, color = SecondaryInk) }
+                items(favorites, key = { "favorite-${it.id}" }) { entry ->
+                    ListPageRow(entry, !model.busy) { select(entry.id) }
+                }
+                item { Spacer(Modifier.height(12.dp)) }
+            }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Lists", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = SecondaryInk)
+                    SmallIconButton(Icons.Default.Add, "Create list", !model.busy && model.workspaceId != null) { name("list") }
+                }
+            }
+            items(model.lists.filterNot { it.favorite }, key = { it.id }) { entry ->
+                ListPageRow(entry, !model.busy) { select(entry.id) }
+            }
+            item {
+                TextButton(onClick = { name("list") }, enabled = !model.busy && model.workspaceId != null) {
+                    Icon(Icons.Default.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("New list", color = MutedInk)
+                }
+                TextButton(onClick = { name("workspace") }, enabled = !model.busy) { Text("Create workspace", color = MutedInk) }
+            }
+        }
+
+    }
+}
+
+@Composable
+private fun ListPageRow(list: NamedItem, enabled: Boolean, select: () -> Unit) {
     val accent = listColor(list.color)
     val interactions = remember(list.id) { MutableInteractionSource() }
     val hovered by interactions.collectIsHoveredAsState()
     val pressed by interactions.collectIsPressedAsState()
     val focused by interactions.collectIsFocusedAsState()
     val background = when {
-        selected -> accent.copy(alpha = 38f / 255f)
         enabled && pressed -> accent.copy(alpha = .12f)
         enabled && (hovered || focused) -> accent.copy(alpha = .08f)
         else -> Color.Transparent
@@ -282,7 +323,7 @@ private fun DrawerList(list: NamedItem, selected: Boolean, enabled: Boolean, sel
         .clickable(interactionSource = interactions, indication = null, enabled = enabled, onClick = select)
         .heightIn(min = 48.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         ListMark(listColor(list.color), icon = list.icon); Spacer(Modifier.width(10.dp))
-        Text(list.name, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = if (selected) lerp(Color(0xFF111827), accent, .35f) else SecondaryInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(list.name, fontWeight = FontWeight.Normal, color = SecondaryInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -301,20 +342,27 @@ private fun SearchField(value: String, change: (String) -> Unit) {
 }
 
 @Composable
-private fun TaskRow(task: Task, enabled: Boolean, completing: Boolean, toggle: () -> Unit, open: () -> Unit) {
-    Column {
+fun TaskRow(task: Task, enabled: Boolean, completing: Boolean, toggle: () -> Unit, taskId: String = task.id.toString(), childCount: Int = 0, expanded: Boolean = true, collapse: (() -> Unit)? = null, compact: Boolean = false, open: () -> Unit) {
+    Column(Modifier.padding(start = if (task.parentId != null && !compact) 20.dp else 0.dp)) {
         Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = open).padding(end = 20.dp).heightIn(min = 68.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = toggle, enabled = enabled, modifier = Modifier.padding(start = 6.dp).semantics { contentDescription = if (completing) "Completing ${task.title}" else if (task.status == "Done") "Reopen ${task.title}" else "Complete ${task.title}" }) {
                 StatusMark(if (completing) "Done" else task.status, completing)
             }
             Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(task.title, color = if (task.status == "Done" || completing) MutedInk else Ink, textDecoration = if (task.status == "Done" || completing) TextDecoration.LineThrough else null, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (task.priority != "None") Text(task.priority, style = MaterialTheme.typography.bodySmall, color = if (task.priority == "High") Color(0xFFBE625A) else MutedInk)
+                if (!compact) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(taskId, style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                    if (childCount > 0) {
+                        SubtaskMark()
+                        Text("$childCount", modifier = Modifier.semantics { contentDescription = "$childCount subtasks" }, style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                    }
+                    if (task.priority != "None") PriorityLabel(task.priority)
                     if (task.dueDate.isNotBlank()) Text(displayDate(task.dueDate), style = MaterialTheme.typography.bodySmall, color = MutedInk)
-                    if (task.priority == "None" && task.dueDate.isBlank()) Text("#${task.id}", style = MaterialTheme.typography.bodySmall, color = MutedInk)
                 }
             }
+            if (childCount > 0 && collapse != null) SmallIconButton(
+                if (expanded) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                "${if (expanded) "Hide" else "Show"} subtasks: ${task.title}", enabled, collapse)
         }
         HorizontalDivider(Modifier.padding(start = 54.dp), color = Border.copy(alpha = .65f))
     }

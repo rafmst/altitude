@@ -13,7 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class NamedItem(val id: Int, val name: String, val color: String = "#9271df", val description: String = "", val favorite: Boolean = false, val icon: String = "orbit", val favoritePosition: Int = Int.MAX_VALUE)
-data class Task(val id: Int, val listId: Int, val title: String, val description: String, val status: String, val priority: String, val dueDate: String)
+data class Task(val id: Int, val listId: Int, val title: String, val description: String, val status: String, val priority: String, val dueDate: String, val parentId: Int? = null)
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 
 class WorkspaceViewModel(application: Application) : AndroidViewModel(application) {
@@ -100,7 +100,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         lists = data.getJSONArray("lists").objects().map { NamedItem(it.getInt("id"), it.getString("name"), it.optString("color", "#9271df"), it.optString("description"), it.optBoolean("is_favorite"), it.optString("icon", "orbit"), it.optInt("favorite_position", Int.MAX_VALUE)) }
         if (lists.none { it.id == listId }) listId = lists.firstOrNull()?.id
         tasks = data.getJSONArray("tasks").objects().map {
-            Task(it.getInt("id"), it.getInt("list_id"), it.getString("title"), it.optString("description"), it.getString("status"), it.getString("priority"), if (it.isNull("due_date")) "" else it.getString("due_date"))
+            Task(it.getInt("id"), it.getInt("list_id"), it.getString("title"), it.optString("description"), it.getString("status"), it.getString("priority"), if (it.isNull("due_date")) "" else it.getString("due_date"), if (it.isNull("parent_id")) null else it.getInt("parent_id"))
         }
     }
     fun refresh() = run(showProgress = false) {
@@ -120,8 +120,19 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     fun saveTask(task: Task?, title: String, description: String, status: String, priority: String, due: String, parent: Int, done: () -> Unit) = run {
         val body = JSONObject().put("list_id", parent).put("title", title.trim()).put("description", description)
             .put("status", status).put("priority", priority).put("due_date", due.trim().ifEmpty { null } ?: JSONObject.NULL)
+        if (task != null) body.put("parent_id", task.parentId ?: JSONObject.NULL)
         api.request(scope(task?.let { "/tasks/${it.id}" } ?: "/tasks"), if (task == null) "POST" else "PATCH", body)
         if (task != null && (task.status == "Done") != (status == "Done")) completionSound.play(status != "Done")
+        load(); done()
+    }
+    fun createSubtask(parent: Task, title: String, done: () -> Unit) = run(showProgress = false) {
+        require(parent.parentId == null) { "Subtasks cannot have children." }
+        require(title.isNotBlank()) { "Enter a subtask title." }
+        val created = api.request(scope("/tasks"), "POST", JSONObject()
+            .put("list_id", parent.listId).put("parent_id", parent.id).put("title", title.trim()))
+        check(!created.isNull("parent_id") && created.getInt("parent_id") == parent.id) {
+            "The server needs an update to support subtasks."
+        }
         load(); done()
     }
     fun toggle(task: Task) = run(showProgress = false) {
