@@ -11,6 +11,9 @@ export type TaskSort =
   | "due_date";
 export function compareTasks(sort: TaskSort, descending = false) {
   return (a: Task, b: Task) => {
+    // Completion grouping takes precedence over every sort direction.
+    const completion = Number(a.status === "Done") - Number(b.status === "Done");
+    if (completion) return completion;
     let order = 0;
     switch (sort) {
       case "custom":

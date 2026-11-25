@@ -51,7 +51,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
     val visible = model.tasks.filter {
         it.listId == model.listId && (it.title.contains(query, true) || it.description.contains(query, true)) &&
             (statusFilter == "All statuses" || it.status == statusFilter)
-    }
+    }.sortedBy { it.status == "Done" }
     fun newTask() { model.dismissError(); selected = null; editing = true }
 
     if (settingsOpen) {

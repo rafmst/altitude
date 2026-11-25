@@ -19,6 +19,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     private val preferences = application.getSharedPreferences("server", 0)
     var serverUrl by mutableStateOf(preferences.getString("url", null)); private set
     var editingServer by mutableStateOf(false); private set
+    private val completionSound = CompletionSound(application)
     private val sessionStore = SessionStore(application)
     private var api = AltitudeApi(serverUrl ?: BuildConfig.API_URL, sessionStore)
     fun changeServer() { if (!busy) { error = null; editingServer = true } }
@@ -114,10 +115,17 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         val body = JSONObject().put("list_id", parent).put("title", title.trim()).put("description", description)
             .put("status", status).put("priority", priority).put("due_date", due.trim().ifEmpty { null } ?: JSONObject.NULL)
         api.request(scope(task?.let { "/tasks/${it.id}" } ?: "/tasks"), if (task == null) "POST" else "PATCH", body)
+        if (task != null && (task.status == "Done") != (status == "Done")) completionSound.play(status != "Done")
         load(); done()
     }
     fun toggle(task: Task) = run(showProgress = false) {
         api.request(scope("/tasks/${task.id}"), "PATCH", JSONObject().put("status", if (task.status == "Done") "Backlog" else "Done"))
+        completionSound.play(task.status == "Done")
         load()
+    }
+
+    override fun onCleared() {
+        completionSound.release()
+        super.onCleared()
     }
 }

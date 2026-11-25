@@ -59,23 +59,37 @@ try {
   const order = (sort, descending = false) =>
     [...tasks].sort(compareTasks(sort, descending)).map((task) => task.id);
   assert.deepEqual(order("custom"), [2, 3, 1]);
-  assert.deepEqual(order("az"), [1, 2, 3]);
+  assert.deepEqual(order("az"), [2, 3, 1]);
   assert.deepEqual(order("az", true), [3, 2, 1]);
   assert.deepEqual(order("status"), [2, 3, 1]);
   assert.deepEqual(order("priority"), [2, 3, 1]);
   assert.deepEqual(order("due_date"), [2, 3, 1]);
   assert.deepEqual(order("due_date", true), [3, 2, 1]);
-  assert.deepEqual(order("oldest"), [1, 2, 3]);
+  assert.deepEqual(order("oldest"), [2, 3, 1]);
   assert.deepEqual(order("newest"), [3, 2, 1]);
   assert.deepEqual(
     [...tasks]
       .map((task) => ({ ...task, position: 0 }))
       .sort(compareTasks("custom"))
       .map((task) => task.id),
-    [1, 2, 3],
+    [2, 3, 1],
   );
+  const mixed = [
+    ...tasks,
+    { ...tasks[0], id: 4, position: -1, title: "Aardvark", priority: "High", due_date: "2026-01-01" },
+  ];
+  for (const sort of ["custom", "oldest", "newest", "az", "za", "status", "priority", "due_date"]) {
+    for (const descending of [false, true]) {
+      const ordered = [...mixed].sort(compareTasks(sort, descending));
+      assert.deepEqual(ordered.map((task) => task.status === "Done"), [false, false, true, true]);
+    }
+  }
+  assert.deepEqual([...mixed].sort(compareTasks("az")).map((task) => task.id), [2, 3, 4, 1]);
+  assert.deepEqual([...mixed].sort(compareTasks("az", true)).map((task) => task.id), [3, 2, 1, 4]);
+  const reopened = tasks.map((task) => task.id === 1 ? { ...task, status: "Backlog" } : task);
+  assert.deepEqual(reopened.sort(compareTasks("az")).map((task) => task.id), [1, 2, 3]);
   console.log(
-    "PASS: task ordering, insertion, invalid targets, sort directions, undated tasks, and stable ties.",
+    "PASS: task ordering, insertion, invalid targets, sort directions, completed tasks last, reopening, undated tasks, and stable ties.",
   );
 } finally {
   await rm(temporary, { recursive: true, force: true });

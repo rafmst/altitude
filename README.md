@@ -109,11 +109,16 @@ Used refresh records remain until expiry so replay can revoke their token family
 
 ## Updating Altitude on Umbrel
 
-From the repository root on your computer, run:
+1. On your development computer, open the Altitude repository and check out the code you want to deploy. The updater builds local files, including uncommitted changes; fetch/pull any desired repository updates yourself first.
+2. Start Docker and make sure Docker Buildx, Docker API 1.48+, Python 3, SSH, and SCP are available. Connect to the server's network or Tailscale so SSH can reach it. The existing native Umbrel app and its database must be running before updating.
+3. From the repository root on your computer, run:
 
 ```sh
 ./umbrel-update
 ```
+
+4. Complete any SSH or sudo authentication prompts and wait for `Altitude update completed` before closing the terminal.
+5. Open Altitude from the Umbrel dashboard, refresh the page, and verify sign-in and your saved lists/tasks. Check **Settings → About the app** for the installed version; the displayed version changes only when the release version is bumped.
 
 This builds the **current local checkout**, copies a private release to `umbrel@server.long-shiner.ts.net`, makes a verified PostgreSQL backup and configuration archive, and updates the existing native `altitude-private` app through Umbrel. Docker must be running locally; SSH and sudo may ask for authentication. The app has a short maintenance pause after the upload, while its backup and update are applied.
 
@@ -128,7 +133,15 @@ To reuse an already built native bundle or choose a different SSH destination:
 ./umbrel-update --host umbrel@another-server
 ```
 
-Run `./umbrel-update --help` for options. This command does not pull Git changes, publish images, or perform PostgreSQL major-version upgrades. See [the native deployment guide](deploy/umbrel/native/README.md) for initial installation and recovery details.
+Run `./umbrel-update --help` for options. This command does not pull Git changes, publish images, or perform PostgreSQL major-version upgrades. If it fails, keep the printed backup/recovery directory and inspect the app on the server:
+
+```sh
+ssh -t umbrel@server.long-shiner.ts.net
+sudo umbreld client apps.state.query --appId altitude-private
+sudo umbreld client apps.logs.query --appId altitude-private
+```
+
+See [the native deployment guide](deploy/umbrel/native/README.md) for initial installation and recovery details. For the older standalone deployment, follow [its separate update instructions](deploy/umbrel/README.md#update).
 
 ## App versions
 
