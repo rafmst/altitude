@@ -41,6 +41,26 @@ On first launch, enter the Server URL and tap Connect. The app checks the API an
 
 Release builds require your own signing configuration before distribution. Do not commit signing keys or `local.properties`.
 
+## Alpha APK for device testing
+
+Run with JDK 17 and the Android SDK configured:
+
+```sh
+./build-alpha
+```
+
+Install `app/build/outputs/apk/alpha/app-alpha.apk` on your phone. This is a signed, non-debuggable build based on the release configuration. It appears as **Altitude Alpha** and installs alongside Altitude with its own local settings. It uses the same backend and can change real server data.
+
+The script creates a dedicated alpha signing key and password in `.local/alpha-signing/` on first use. These files are ignored by Git. Back up this directory privately and keep using the same key to install alpha updates without uninstalling. This key is separate from the eventual production signing key.
+
+Choose your server on first launch; no USB forwarding or computer connection is needed when the phone can reach that server. For a Tailscale address, connect Tailscale on the phone.
+
+For later alpha versions, increase the version code:
+
+```sh
+./build-alpha -PALTITUDE_VERSION_NAME=0.1.1 -PALTITUDE_VERSION_CODE=2
+```
+
 ## Included
 
 - Sign in and account registration against the existing API.

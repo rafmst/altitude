@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+umask 077
+signing_dir=".local/alpha-signing"
+mkdir -p "$signing_dir"
+if [ ! -f "$signing_dir/alpha.jks" ]; then
+    if [ ! -f "$signing_dir/password" ]; then
+        openssl rand -hex 32 > "$signing_dir/password"
+    fi
+    keytool -genkeypair -keystore "$signing_dir/alpha.jks" -storetype JKS \
+        -storepass:file "$signing_dir/password" -keypass:file "$signing_dir/password" \
+        -alias altitude-alpha -keyalg RSA -keysize 3072 -validity 10000 \
+        -dname "CN=Altitude Alpha"
+fi
+if [ ! -s "$signing_dir/password" ]; then
+    echo "Missing alpha signing password. Restore .local/alpha-signing from backup." >&2
+    exit 1
+fi
+./gradlew :app:assembleAlpha "$@"

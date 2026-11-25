@@ -20,6 +20,28 @@ android {
         versionName = appVersionName
         buildConfigField("String", "API_URL", "\"${apiUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
     }
+    val alphaKey = rootProject.file(".local/alpha-signing/alpha.jks")
+    val alphaPassword = rootProject.file(".local/alpha-signing/password")
+    signingConfigs {
+        create("alpha") {
+            if (alphaKey.exists() && alphaPassword.exists()) {
+                storeFile = alphaKey
+                storePassword = alphaPassword.readText().trim()
+                keyAlias = "altitude-alpha"
+                keyPassword = storePassword
+            }
+        }
+    }
+    buildTypes {
+        create("alpha") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".alpha"
+            versionNameSuffix = "-alpha"
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("alpha")
+            matchingFallbacks += listOf("release")
+        }
+    }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
