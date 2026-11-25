@@ -43,6 +43,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     var signedIn by mutableStateOf(false); private set
     var busy by mutableStateOf(false); private set
     var showLoading by mutableStateOf(false); private set
+    var refreshing by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
     var workspaces by mutableStateOf(emptyList<NamedItem>()); private set
     var lists by mutableStateOf(emptyList<NamedItem>()); private set
@@ -100,7 +101,10 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
             Task(it.getInt("id"), it.getInt("list_id"), it.getString("title"), it.optString("description"), it.getString("status"), it.getString("priority"), if (it.isNull("due_date")) "" else it.getString("due_date"))
         }
     }
-    fun refresh() = run { load() }
+    fun refresh() = run(showProgress = false) {
+        refreshing = true
+        try { load() } finally { refreshing = false }
+    }
     fun selectWorkspace(id: Int) = run { load(id) }
     fun selectList(id: Int) { listId = id }
     fun createWorkspace(name: String, done: () -> Unit) = run {

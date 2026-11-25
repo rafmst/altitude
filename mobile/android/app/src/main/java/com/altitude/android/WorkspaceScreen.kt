@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -35,6 +36,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkspaceScreen(model: WorkspaceViewModel) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -139,7 +141,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                     Spacer(Modifier.width(6.dp))
                     Text(list?.name ?: "Your lists", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-
+                SmallIconButton(Icons.Default.Refresh, "Refresh workspace", !model.busy, model::refresh)
             }
             HorizontalDivider(color = Border)
             if (list != null) {
@@ -166,12 +168,31 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                         }
                     }
                 }
-                if (visible.isEmpty()) {
-                    EmptyWorkspace(if (query.isNotBlank() || statusFilter != "All statuses") "No matching tasks" else "A little room to think",
-                        if (query.isNotBlank() || statusFilter != "All statuses") "Try another search or status." else "Add your first task to ${list.name}.",
-                        null, !model.busy) { newTask() }
-                } else {
-                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp)) {
+            }
+            PullToRefreshBox(
+                isRefreshing = model.refreshing,
+                onRefresh = { if (!editing && naming == null) model.refresh() },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
+                // A scrollable container also lets short and empty lists receive the gesture.
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+                    if (list == null) {
+                        item {
+                            Box(Modifier.fillParentMaxSize()) {
+                                EmptyWorkspace(if (model.workspaceId == null) "Make space for your ideas" else "Your workspace, your way",
+                                    if (model.workspaceId == null) "Start with a workspace for your lists and tasks." else "Create a list to bring your tasks together.",
+                                    if (model.workspaceId == null) "Create workspace" else "Create list", !model.busy) { model.dismissError(); naming = if (model.workspaceId == null) "workspace" else "list" }
+                            }
+                        }
+                    } else if (visible.isEmpty()) {
+                        item {
+                            Box(Modifier.fillParentMaxSize()) {
+                                EmptyWorkspace(if (query.isNotBlank() || statusFilter != "All statuses") "No matching tasks" else "A little room to think",
+                                    if (query.isNotBlank() || statusFilter != "All statuses") "Try another search or status." else "Add your first task to ${list.name}.",
+                                    null, !model.busy) { newTask() }
+                            }
+                        }
+                    } else {
                         items(visible, key = { it.id }) { task ->
                             TaskRow(task, !model.busy, { model.toggle(task) }) { model.dismissError(); selected = task; editing = true }
                         }
@@ -187,10 +208,6 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                         }
                     }
                 }
-            } else {
-                EmptyWorkspace(if (model.workspaceId == null) "Make space for your ideas" else "Your workspace, your way",
-                    if (model.workspaceId == null) "Start with a workspace for your lists and tasks." else "Create a list to bring your tasks together.",
-                    if (model.workspaceId == null) "Create workspace" else "Create list", !model.busy) { model.dismissError(); naming = if (model.workspaceId == null) "workspace" else "list" }
             }
         }
         }
