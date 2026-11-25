@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -44,6 +45,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     var busy by mutableStateOf(false); private set
     var showLoading by mutableStateOf(false); private set
     var refreshing by mutableStateOf(false); private set
+    var completingTaskId by mutableStateOf<Int?>(null); private set
     var error by mutableStateOf<String?>(null); private set
     var workspaces by mutableStateOf(emptyList<NamedItem>()); private set
     var lists by mutableStateOf(emptyList<NamedItem>()); private set
@@ -123,9 +125,16 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         load(); done()
     }
     fun toggle(task: Task) = run(showProgress = false) {
-        api.request(scope("/tasks/${task.id}"), "PATCH", JSONObject().put("status", if (task.status == "Done") "Backlog" else "Done"))
-        completionSound.play(task.status == "Done")
-        load()
+        try {
+            if (task.status != "Done") {
+                completingTaskId = task.id
+                // Keep the checked row in place while its completion splash is visible.
+                delay(650)
+            }
+            api.request(scope("/tasks/${task.id}"), "PATCH", JSONObject().put("status", if (task.status == "Done") "Backlog" else "Done"))
+            completionSound.play(task.status == "Done")
+            load()
+        } finally { completingTaskId = null }
     }
 
     override fun onCleared() {

@@ -1,3 +1,4 @@
+import { waitForCompletionFeedback } from "../../lib/completionFeedback";
 import type { useDragOrder } from "../../hooks/useDragOrder";
 import { isSuperPressed } from "../../lib/keyboardModifiers";
 import { Button } from "../atoms/Button";
@@ -48,7 +49,7 @@ export function TaskRow({
   onCancel?: () => void;
   onCreateNext?: (title: string) => Promise<void>;
   open: (title?: string) => void;
-  toggle: () => void;
+  toggle: () => void | Promise<void>;
   rename: (title: string) => Promise<void>;
   onError: (error: unknown) => void;
   changeStatus: (status: Status) => Promise<void>;
@@ -61,6 +62,38 @@ export function TaskRow({
   const input = useRef<HTMLInputElement>(null);
   const active = useRef(autoEdit);
   const pending = useRef(false);
+  const [completing, setCompleting] = useState(false);
+  const [toggling, setToggling] = useState(false);
+  const toggleRequest = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setCompleting(false);
+    setToggling(false);
+    return () => {
+      toggleRequest.current?.abort();
+      toggleRequest.current = null;
+    };
+  }, [task.id, task.status]);
+  async function toggleWithFeedback() {
+    if (toggleRequest.current) return;
+    const controller = new AbortController();
+    toggleRequest.current = controller;
+    setToggling(true);
+    try {
+      if (task.status !== "Done" && !autoEdit) {
+        setCompleting(true);
+        if (!(await waitForCompletionFeedback(controller.signal))) return;
+      }
+      await toggle();
+    } catch (error) {
+      if (!controller.signal.aborted) onError(error);
+    } finally {
+      if (toggleRequest.current === controller) {
+        toggleRequest.current = null;
+        setCompleting(false);
+        setToggling(false);
+      }
+    }
+  }
   const [showDiscard, setShowDiscard] = useState(false);
   const discarding = useRef(false);
   useEffect(() => {
@@ -120,7 +153,8 @@ export function TaskRow({
   }
   return (
     <div
-      {...(!editing ? dragProps : {})}
+      {...(!editing && !toggling ? dragProps : {})}
+      aria-busy={toggling}
       tabIndex={0}
       onKeyDown={(event) => {
         if (
@@ -143,6 +177,11 @@ export function TaskRow({
           event.preventDefault();
       }}
       onClickCapture={(event) => {
+        if (toggleRequest.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         if ((event.shiftKey || isSuperPressed(event)) && onSelect) {
           event.preventDefault();
           event.stopPropagation();
@@ -154,11 +193,16 @@ export function TaskRow({
       onMouseLeave={() => onHover?.(false)}
       className={
         "task-row " +
-        (task.status === "Done" ? "completed " : "") +
+        ((task.status === "Done" || completing) ? "completed " : "") +
         (selected ? "task-selected" : "")
       }
     >
-      <StatusIcon status={task.status} onClick={toggle} />
+      <StatusIcon
+        status={completing ? "Done" : task.status}
+        completing={completing}
+        disabled={toggling}
+        onClick={() => void toggleWithFeedback()}
+      />
       <div className="task-name-cell">
         {showId && task.id > 0 && (
           <span className="task-id">{taskId ?? String(task.id)}</span>

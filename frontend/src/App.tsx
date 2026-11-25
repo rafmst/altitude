@@ -1527,7 +1527,7 @@ export default function App() {
                   toggle={() =>
                     patchTask(t.id, {
                       status: t.status === "Done" ? "Backlog" : "Done",
-                    }).catch(fail)
+                    })
                   }
                 />
               ))}

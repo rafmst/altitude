@@ -1,5 +1,12 @@
 package com.altitude.android
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -35,10 +42,34 @@ fun SmallIconButton(icon: ImageVector, label: String, enabled: Boolean = true, o
 }
 
 @Composable
-fun StatusMark(status: String) {
+fun StatusMark(status: String, completing: Boolean = false) {
+    val splash = remember { Animatable(0f) }
+    LaunchedEffect(completing) {
+        splash.snapTo(0f)
+        if (completing) splash.animateTo(1f, tween(500))
+    }
     val done = status == "Done"
     val progress = status == "In progress"
-    Box(Modifier.size(19.dp).background(if (done) Color(0xFF16ADA4) else if (progress) Color(0xFFFFF8F1) else Color.White, RoundedCornerShape(5.dp))
+    Box(Modifier.size(19.dp).drawBehind {
+        if (completing) {
+            val progress = splash.value
+            val color = Color(0xFF16ADA4).copy(alpha = .7f * (1f - progress))
+            val radius = (10f + 10f * progress).dp.toPx()
+            drawCircle(color, radius, style = Stroke(1.5.dp.toPx()))
+            repeat(8) { index ->
+                val angle = index * PI / 4
+                val inner = radius + 2.dp.toPx()
+                val outer = inner + 3.dp.toPx()
+                drawLine(color,
+                    center + Offset(cos(angle).toFloat() * inner, sin(angle).toFloat() * inner),
+                    center + Offset(cos(angle).toFloat() * outer, sin(angle).toFloat() * outer),
+                    strokeWidth = 1.5.dp.toPx())
+            }
+        }
+    }.graphicsLayer {
+        val scale = if (completing) 1f + .16f * sin(splash.value * PI).toFloat() else 1f
+        scaleX = scale; scaleY = scale
+    }.background(if (done) Color(0xFF16ADA4) else if (progress) Color(0xFFFFF8F1) else Color.White, RoundedCornerShape(5.dp))
         .border(1.dp, if (done) Color(0xFF16ADA4) else if (progress) Color(0xFFF1C7A6) else Border, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
         if (done || progress) Icon(if (done) Icons.Default.Check else Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(13.dp), tint = if (done) Color.White else ProgressInk)
     }

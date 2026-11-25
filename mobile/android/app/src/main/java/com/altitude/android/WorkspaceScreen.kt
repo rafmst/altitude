@@ -194,7 +194,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                         }
                     } else {
                         items(visible, key = { it.id }) { task ->
-                            TaskRow(task, !model.busy, { model.toggle(task) }) { model.dismissError(); selected = task; editing = true }
+                            TaskRow(task, !model.busy, model.completingTaskId == task.id, { model.toggle(task) }) { model.dismissError(); selected = task; editing = true }
                         }
                         if (remainingCompleted > 0) {
                             item(key = "load-completed") {
@@ -301,14 +301,14 @@ private fun SearchField(value: String, change: (String) -> Unit) {
 }
 
 @Composable
-private fun TaskRow(task: Task, enabled: Boolean, toggle: () -> Unit, open: () -> Unit) {
+private fun TaskRow(task: Task, enabled: Boolean, completing: Boolean, toggle: () -> Unit, open: () -> Unit) {
     Column {
         Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = open).padding(end = 20.dp).heightIn(min = 68.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = toggle, enabled = enabled, modifier = Modifier.padding(start = 6.dp).semantics { contentDescription = if (task.status == "Done") "Reopen ${task.title}" else "Complete ${task.title}" }) {
-                StatusMark(task.status)
+            IconButton(onClick = toggle, enabled = enabled, modifier = Modifier.padding(start = 6.dp).semantics { contentDescription = if (completing) "Completing ${task.title}" else if (task.status == "Done") "Reopen ${task.title}" else "Complete ${task.title}" }) {
+                StatusMark(if (completing) "Done" else task.status, completing)
             }
             Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(task.title, color = if (task.status == "Done") MutedInk else Ink, textDecoration = if (task.status == "Done") TextDecoration.LineThrough else null, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(task.title, color = if (task.status == "Done" || completing) MutedInk else Ink, textDecoration = if (task.status == "Done" || completing) TextDecoration.LineThrough else null, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (task.priority != "None") Text(task.priority, style = MaterialTheme.typography.bodySmall, color = if (task.priority == "High") Color(0xFFBE625A) else MutedInk)
                     if (task.dueDate.isNotBlank()) Text(displayDate(task.dueDate), style = MaterialTheme.typography.bodySmall, color = MutedInk)
