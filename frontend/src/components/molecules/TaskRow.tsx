@@ -2,7 +2,7 @@ import { waitForCompletionFeedback } from "../../lib/completionFeedback";
 import type { useDragOrder } from "../../hooks/useDragOrder";
 import { isSuperPressed } from "../../lib/keyboardModifiers";
 import { Button } from "../atoms/Button";
-import { AlignLeft, ArrowUpRight } from "../atoms/AppIcons";
+import { AlignLeft, ArrowUpRight, ChevronDown, Subtasks } from "../atoms/AppIcons";
 import { ConfirmationModal } from "./ConfirmationModal";
 import { DueDatePicker } from "./DueDatePicker";
 import { StatusPicker } from "./StatusPicker";
@@ -13,6 +13,13 @@ import { StatusIcon } from "../atoms/StatusIcon";
 import type { Task, Status, Priority } from "../../types";
 export function TaskRow({
   task,
+  compactPriority = false,
+  showDueDate = true,
+  showStatus = true,
+  showPriority = true,
+  subtaskCount = 0,
+  subtasksExpanded = true,
+  toggleSubtasks,
   dragProps,
   move,
   taskId,
@@ -35,6 +42,13 @@ export function TaskRow({
   listColor = listColors[0][1],
 }: {
   task: Task;
+  compactPriority?: boolean;
+  showDueDate?: boolean;
+  showStatus?: boolean;
+  showPriority?: boolean;
+  subtaskCount?: number;
+  subtasksExpanded?: boolean;
+  toggleSubtasks?: () => void;
   dragProps?: ReturnType<ReturnType<typeof useDragOrder>["itemProps"]>;
   move?: (direction: -1 | 1) => void;
   taskId?: string;
@@ -193,10 +207,19 @@ export function TaskRow({
       onMouseLeave={() => onHover?.(false)}
       className={
         "task-row " +
+        (task.parent_id != null ? "task-row-subtask " : "") +
         ((task.status === "Done" || completing) ? "completed " : "") +
         (selected ? "task-selected" : "")
       }
     >
+      {subtaskCount > 0 && toggleSubtasks && (
+        <button type="button" className="subtask-chevron"
+          aria-label={`${subtasksExpanded ? "Hide" : "Show"} subtasks: ${task.title}`}
+          aria-expanded={subtasksExpanded}
+          onClick={toggleSubtasks}>
+          <ChevronDown size={14} />
+        </button>
+      )}
       <StatusIcon
         status={completing ? "Done" : task.status}
         completing={completing}
@@ -207,6 +230,7 @@ export function TaskRow({
         {showId && task.id > 0 && (
           <span className="task-id">{taskId ?? String(task.id)}</span>
         )}
+        <div className={"task-title-wrap" + (subtaskCount > 0 ? " task-title-wrap-counted" : "")}>
         <input
           ref={input}
           className={"task-title" + (editing ? " task-title-editing" : "")}
@@ -247,6 +271,17 @@ export function TaskRow({
             }
           }}
         />
+        {subtaskCount > 0 && (
+          <span className={"subtask-count-overlay" + (editing ? " subtask-count-hidden" : "")} aria-hidden={editing || undefined}>
+          <span className="task-title-measure" aria-hidden="true">{title || " "}</span>
+          <span className="subtask-count" role="img"
+            aria-label={`${subtaskCount} ${subtaskCount === 1 ? "subtask" : "subtasks"}`}
+            title={`${subtaskCount} ${subtaskCount === 1 ? "subtask" : "subtasks"}`}>
+            <Subtasks size={14} /> {subtaskCount}
+          </span>
+          </span>
+        )}
+        </div>
         {task.description.trim() && (
           <span
             className="task-description-indicator"
@@ -272,24 +307,25 @@ export function TaskRow({
           }}
         />
       )}
-      <StatusPicker
+      {showStatus && <StatusPicker
         status={task.status}
         label={`Change status: ${task.title}`}
         onChange={changeStatus}
         onError={onError}
-      />
-      <PriorityPicker
+      />}
+      {showPriority && <PriorityPicker
+        iconOnly={compactPriority}
         priority={task.priority}
         label={`Change priority: ${task.title}`}
         onChange={changePriority}
         onError={onError}
-      />
-      <DueDatePicker
+      />}
+      {showDueDate && <DueDatePicker
         value={task.due_date}
         label={`Due date: ${task.title}`}
         onChange={changeDueDate}
         onError={onError}
-      />
+      />}
       {!autoEdit && (
         <Button
           className="task-open"

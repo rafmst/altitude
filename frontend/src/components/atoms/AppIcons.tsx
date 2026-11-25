@@ -1,5 +1,6 @@
 import type { ComponentType, SVGProps } from "react";
 import {
+  Hierarchy as GravitySubtasks,
   Bold as GravityBold,
   Italic as GravityItalic,
   Link as GravityLink,
@@ -62,6 +63,7 @@ const icon = (Glyph: ComponentType<SVGProps<SVGSVGElement>>) =>
       />
     );
   };
+export const Subtasks = icon(GravitySubtasks);
 export const Bold = icon(GravityBold),
   Italic = icon(GravityItalic),
   Link = icon(GravityLink),

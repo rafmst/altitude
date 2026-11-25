@@ -1,3 +1,4 @@
+import { TaskRow } from "../molecules/TaskRow";
 import { PopupMenu } from "../molecules/PopupMenu";
 import { ConfirmationModal } from "../molecules/ConfirmationModal";
 import { useTaskAutosave } from "../../hooks/useTaskAutosave";
@@ -22,6 +23,8 @@ import {
   Calendar,
   Flag,
   CircleDot,
+  Subtasks,
+  SquarePlus,
 } from "../atoms/AppIcons";
 import type { Task } from "../../types";
 const MarkdownEditor = lazy(async () => {
@@ -32,6 +35,11 @@ const MarkdownEditor = lazy(async () => {
 export function TaskDetail({
   task,
   taskId,
+  parentTask,
+  subtasks,
+  openSubtask,
+  addSubtask,
+  patchSubtask,
   listColor,
   save,
   remove,
@@ -39,6 +47,11 @@ export function TaskDetail({
   close: onClose,
 }: {
   task: Task;
+  parentTask?: Task;
+  subtasks: Task[];
+  openSubtask: (task: Task) => void;
+  addSubtask: (task: Task) => Promise<void>;
+  patchSubtask: (id: number, patch: Partial<Task>) => Promise<void>;
   taskId?: string;
   listColor?: string;
   save: (t: Task) => Promise<void>;
@@ -46,6 +59,8 @@ export function TaskDetail({
   duplicate: (task: Task) => Promise<void>;
   close: () => void;
 }) {
+  const [draftSubtask, setDraftSubtask] = useState<Task | null>(null);
+  const addingSubtask = useRef(false);
   const [closing, setClosing] = useState(false);
   const exitDuration = 140;
   const motionStyle: CSSProperties & { "--detail-duration": string } = {
@@ -62,6 +77,25 @@ export function TaskDetail({
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const closingPending = useRef(false);
+  function newSubtask(): Task {
+    return {
+      id: -Date.now(), parent_id: task.id, list_id: task.list_id,
+      title: "", description: "", status: "Backlog", priority: "None", due_date: null,
+    };
+  }
+  async function createSubtask(title: string, createNext = false) {
+    if (!draftSubtask || addingSubtask.current) return;
+    addingSubtask.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await addSubtask({ ...draftSubtask, title });
+      setDraftSubtask(createNext ? newSubtask() : null);
+    } finally {
+      addingSubtask.current = false;
+      setBusy(false);
+    }
+  }
   function finishClose() {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
       onClose();
@@ -166,6 +200,28 @@ export function TaskDetail({
           </div>
         </div>
         <div className="detail-body">
+          {parentTask && (
+            <div className="task-parent" aria-label={`Subtask of ${parentTask.title}`}>
+              <Subtasks size={15} />
+              <span className="task-parent-label">Subtask of</span>
+              <button
+                type="button"
+                className="task-parent-title"
+                title={`Open main task: ${parentTask.title}`}
+                aria-label={`Open main task: ${parentTask.title}`}
+                disabled={busy || descriptionSaving || closing}
+                onClick={async () => {
+                  if (descriptionDirty) {
+                    setError("Save your description before opening the main task.");
+                    return;
+                  }
+                  if (await autosave.flush()) openSubtask(parentTask);
+                }}
+              >
+                {parentTask.title}
+              </button>
+            </div>
+          )}
           <input
             className="detail-title"
             aria-label="Task title"
@@ -244,6 +300,52 @@ export function TaskDetail({
               />
             </div>
           </fieldset>
+          {task.parent_id == null && (
+            <section className="subtasks" aria-label="Subtasks">
+              <h3>Subtasks</h3>
+              <div className="subtask-table">
+              {subtasks.map((child) => (
+                <TaskRow key={child.id} task={child} listColor={listColor} showStatus={false} showPriority={false} showDueDate={false}
+                  onError={(error) => setError(error instanceof Error ? error.message : "Could not update subtask.")}
+                  rename={(title) => patchSubtask(child.id, { title })}
+                  toggle={() => patchSubtask(child.id, { status: child.status === "Done" ? "Backlog" : "Done" })}
+                  changeStatus={(status) => patchSubtask(child.id, { status })}
+                  changePriority={(priority) => patchSubtask(child.id, { priority })}
+                  changeDueDate={(due_date) => patchSubtask(child.id, { due_date })}
+                  open={() => {
+                    void (async () => {
+                      if (busy || closing) return;
+                      if (descriptionDirty) {
+                        setError("Save your description before opening a subtask.");
+                        return;
+                      }
+                      if (await autosave.flush()) openSubtask(child);
+                    })();
+                  }}
+                />
+              ))}
+              {draftSubtask && (
+                <TaskRow key={draftSubtask.id} task={draftSubtask} listColor={listColor}
+                  autoEdit showStatus={false} showPriority={false} showDueDate={false}
+                  onCancel={() => setDraftSubtask(null)}
+                  rename={createSubtask}
+                  onCreateNext={(title) => createSubtask(title, true)}
+                  onError={(error) => setError(error instanceof Error ? error.message : "Could not add subtask.")}
+                  open={() => {}}
+                  toggle={() => setDraftSubtask((current) => current ? { ...current, status: current.status === "Done" ? "Backlog" : "Done" } : current)}
+                  changeStatus={async (status) => setDraftSubtask((current) => current ? { ...current, status } : current)}
+                  changePriority={async (priority) => setDraftSubtask((current) => current ? { ...current, priority } : current)}
+                  changeDueDate={async (due_date) => setDraftSubtask((current) => current ? { ...current, due_date } : current)}
+                />
+              )}
+              </div>
+              <button type="button" className="add-task" disabled={busy || closing || draftSubtask !== null}
+                onClick={() => setDraftSubtask(newSubtask())}>
+                <SquarePlus size={18} />
+                New subtask
+              </button>
+            </section>
+          )}
           <section className="description-label" aria-label="Description">
             <div className="description-heading">
               <AlignLeft size={15} /> Description
@@ -316,7 +418,7 @@ export function TaskDetail({
         {confirmDelete && (
           <ConfirmationModal
             title="Delete task?"
-            description={<>“{draft.title}” will be permanently deleted.</>}
+            description={<>“{draft.title}” and its subtasks will be permanently deleted.</>}
             confirmLabel="Delete task"
             busyLabel="Deleting…"
             variant="danger"

@@ -11,6 +11,7 @@ export type TaskList = {
   is_favorite: boolean;
 };
 export type Task = {
+  parent_id?: number | null;
   position?: number;
   id: number;
   list_id: number;

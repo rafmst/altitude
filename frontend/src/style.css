@@ -705,9 +705,6 @@ main {
   font-weight: 500;
   letter-spacing: -0.3px;
 }
-.detail-title:focus-visible {
-  border-color: var(--border-strong);
-}
 .task-properties {
   flex-shrink: 0;
   display: grid;
@@ -737,8 +734,8 @@ main {
   color: var(--text-secondary);
 }
 .description-label {
-  flex: 1;
-  min-height: 190px;
+  flex: 0 0 auto;
+  min-height: 150px;
   margin: 18px 0 0;
   display: flex;
   flex-direction: column;
@@ -1196,7 +1193,6 @@ main {
 }
 .task-title-editing {
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
   outline: none;
   text-overflow: clip;
 }
@@ -2336,9 +2332,9 @@ main {
 .calendar-error { color: var(--priority-high); font-size: 12px; line-height: 1.5; margin: 8px 0 0; }
 
 .description-heading { display: flex; align-items: center; gap: 8px; }
-.description-editor { display: flex; flex-direction: column; flex: 1; width: 100%; min-width: 0; min-height: 0; }
-.description-editor > div:first-child { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px; border: 1px solid transparent; border-radius: var(--radius); }
-.rich-description { min-height: 100%; padding: 6px 2px; color: var(--text); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; outline: none; border-radius: var(--radius); }
+.description-editor { display: flex; flex-direction: column; width: 100%; min-width: 0; }
+.description-editor > div:first-child { min-height: 54px; overflow-x: hidden; padding: 4px; border: 1px solid transparent; border-radius: var(--radius); }
+.rich-description { min-height: 44px; padding: 6px 2px; color: var(--text); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; outline: none; border-radius: var(--radius); }
 .description-editor:focus-within > div:first-child { border-color: var(--border-strong); }
 .rich-description > :first-child { margin-top: 0; }
 .rich-description > :last-child { margin-bottom: 0; }
@@ -2359,7 +2355,7 @@ main {
 .rich-description blockquote { margin: 12px 0; padding-left: 12px; border-left: 2px solid var(--border-strong); color: var(--text-secondary); }
 .rich-description hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
 
-.description-loading { min-height: 175px; font-size: 13px; color: var(--text-muted); }
+.description-loading { min-height: 54px; font-size: 13px; color: var(--text-muted); }
 
 .description-heading { flex-shrink: 0; }
 .description-save-actions { display: flex; justify-content: flex-end; flex-shrink: 0; padding-top: 10px; min-height: 38px; visibility: hidden; }
@@ -2496,3 +2492,89 @@ main {
   .status-icon.completion-splash::before,
   .status-icon.completion-splash::after { display: none; }
 }
+
+.task-row.task-row-subtask { padding-left: 24px; }
+.subtasks { flex-shrink: 0; min-width: 0; margin-top: 18px; padding: 15px 16px; background: var(--surface); border-radius: var(--radius); }
+.subtasks h3 { margin: 0 0 10px; font-size: 13px; font-weight: 500; }
+
+.task-row { position: relative; }
+.subtask-chevron {
+  position: absolute;
+  left: -19px;
+  width: 18px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.subtask-chevron:hover { background: var(--hover); }
+.subtask-chevron[aria-expanded="false"] .ui-icon { transform: rotate(-90deg); }
+.task-title-wrap { position: relative; flex: 1; min-width: 0; }
+.task-title-wrap-counted .task-title { padding-right: 38px; }
+.subtask-count-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.subtask-count-hidden { visibility: hidden; }
+.task-title-measure {
+  visibility: hidden;
+  white-space: pre;
+  padding: 10px 6px;
+  font-size: 14px;
+  line-height: 1.4;
+  min-width: 0;
+  overflow: hidden;
+}
+.subtask-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.subtask-table { overflow-x: auto; }
+.subtask-table .task-row.task-row-subtask {
+  padding-left: 4px;
+  grid-template-columns: 25px minmax(0, 1fr) 22px;
+}
+
+
+.task-parent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-width: 0;
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.task-parent > .ui-icon, .task-parent-label { flex-shrink: 0; }
+.task-parent-label { color: var(--text-muted); }
+.task-parent-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.task-parent-title:hover { text-decoration: underline; }
+.task-parent-title:focus-visible { outline: 1px solid var(--border-strong); outline-offset: 2px; }
+.task-parent-title:disabled { cursor: default; opacity: 0.5; }

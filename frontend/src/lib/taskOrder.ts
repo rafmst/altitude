@@ -73,3 +73,29 @@ export function paginateCompletedTasks(tasks: Task[], limit: number) {
   );
   return { tasks: visible, remainingCompleted: Math.max(0, completed - limit) };
 }
+
+/** Include parent context for filtered/paginated children and keep siblings together. */
+export function groupSubtasks(tasks: Task[], allTasks: Task[] = tasks) {
+  const visibleIds = new Set(tasks.map((task) => task.id));
+  const parentIds = new Set(tasks.flatMap((task) =>
+    task.parent_id != null ? [task.parent_id] : [],
+  ));
+  const contextualParents = allTasks.filter((task) =>
+    parentIds.has(task.id) && !visibleIds.has(task.id),
+  );
+  tasks = [...tasks, ...contextualParents];
+  const ids = new Set(tasks.map((task) => task.id));
+  const children = new Map<number, Task[]>();
+  for (const task of tasks) {
+    if (task.parent_id != null && ids.has(task.parent_id)) {
+      const siblings = children.get(task.parent_id) ?? [];
+      siblings.push(task);
+      children.set(task.parent_id, siblings);
+    }
+  }
+  return tasks.flatMap((task) =>
+    task.parent_id != null && ids.has(task.parent_id)
+      ? []
+      : [task, ...(children.get(task.id) ?? [])],
+  );
+}

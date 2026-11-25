@@ -23,7 +23,7 @@ try {
       compiled.replace('"../types"', '"./types.mjs"'),
     );
   }
-  const { moveItem, compareTasks, paginateCompletedTasks, completedTaskBatchSize } = await import(join(temporary, "order.mjs"));
+  const { groupSubtasks, moveItem, compareTasks, paginateCompletedTasks, completedTaskBatchSize } = await import(join(temporary, "order.mjs"));
   assert.deepEqual(moveItem([1, 2, 3, 4], 4, 2), [1, 4, 2, 3]);
   assert.deepEqual(moveItem([1, 2, 3, 4], 1, 3, true), [2, 3, 1, 4]);
   assert.deepEqual(moveItem([1, 2, 3], 1), [2, 3, 1]);
@@ -102,6 +102,23 @@ try {
   assert.equal(paginateCompletedTasks([], 24).remainingCompleted, 0);
   assert.equal(paginateCompletedTasks(many.slice(0, 24), 24).remainingCompleted, 0);
   assert.equal(paginateCompletedTasks(many.slice(0, 25), 24).remainingCompleted, 1);
+  const hierarchy = [
+    { ...tasks[0], id: 10 },
+    { ...tasks[0], id: 21, parent_id: 20 },
+    { ...tasks[0], id: 20 },
+    { ...tasks[0], id: 11, parent_id: 10 },
+    { ...tasks[0], id: 12, parent_id: 10 },
+  ];
+  assert.deepEqual(groupSubtasks(hierarchy).map((task) => task.id), [10, 11, 12, 20, 21]);
+  assert.deepEqual(groupSubtasks(hierarchy.slice(1, 2)).map((task) => task.id), [21]);
+  assert.deepEqual(
+    groupSubtasks([hierarchy[1]], hierarchy).map((task) => task.id),
+    [20, 21],
+  );
+  assert.deepEqual(
+    groupSubtasks([hierarchy[3], hierarchy[4]], hierarchy).map((task) => task.id),
+    [10, 11, 12],
+  );
   console.log(
     "PASS: task ordering, insertion, invalid targets, sort directions, completed tasks last, reopening, completed-task pagination, undated tasks, and stable ties.",
   );

@@ -5,11 +5,13 @@ import type { Priority } from "../../types";
 const priorities: Priority[] = ["None", "Low", "Medium", "High"];
 export function PriorityPicker({
   priority,
+  iconOnly = false,
   label,
   onChange,
   onError,
 }: {
   priority: Priority;
+  iconOnly?: boolean;
   label: string;
   onChange: (priority: Priority) => Promise<void>;
   onError: (error: unknown) => void;
@@ -28,14 +30,14 @@ export function PriorityPicker({
   }
   return (
     <PopupMenu
-      label={label}
+      label={iconOnly ? `${label}: ${priority}` : label}
       align="start"
       className={"priority priority-picker " + priority.toLowerCase()}
       disabled={busy}
       trigger={
         <>
           <Flag size={12} />
-          {priority === "None" ? "—" : priority}
+          {!iconOnly && (priority === "None" ? "—" : priority)}
         </>
       }
       items={priorities.map((value) => ({

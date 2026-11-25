@@ -97,6 +97,24 @@ func (q *request) crud(path string) response {
 				values["favorite_position"] = q.one("SELECT COALESCE(MAX(favorite_position),0)+1 AS value FROM lists WHERE workspace_id=?", q.workspace)["value"]
 			}
 		}
+		if kind == "tasks" {
+			parent := v["parent_id"]
+			if parent != nil {
+				parentID := integer(v, "parent_id")
+				ancestor := q.owned("tasks", parentID)
+				if parentID == id || ancestor["parent_id"] != nil || number(ancestor["list_id"]) != number(values["list_id"]) {
+					fail(422, "Subtasks must belong to a top-level task in the same list.")
+				}
+				if id > 0 && q.one("SELECT id FROM tasks WHERE parent_id=? LIMIT 1", id) != nil {
+					fail(422, "A task with subtasks cannot become a subtask.")
+				}
+				parent = parentID
+			}
+			values["parent_id"] = parent
+			if id > 0 && number(current["list_id"]) != number(values["list_id"]) {
+				q.exec("UPDATE tasks SET list_id=? WHERE parent_id=?", values["list_id"], id)
+			}
+		}
 		columns, marks, updates := []string{}, []string{}, []string{}
 		args := []any{}
 		for key, val := range values {

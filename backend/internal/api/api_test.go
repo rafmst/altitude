@@ -276,3 +276,18 @@ func TestSameOriginRequiresOptIn(t *testing.T) {
 		}
 	}
 }
+
+func TestSubtasks(t *testing.T) {
+	_, h := testAPI(t)
+	token, _ := register(t, h, "subtasks@example.com")
+	expect(t, call(h, "POST", "workspaces", token, "", object{"name": "Home"}), 201)
+	list := expect(t, call(h, "POST", "lists", token, "", object{"name": "List"}), 201)
+	other := expect(t, call(h, "POST", "lists", token, "", object{"name": "Other"}), 201)
+	parent := expect(t, call(h, "POST", "tasks", token, "", object{"list_id": list["id"], "title": "Parent"}), 201)
+	child := expect(t, call(h, "POST", "tasks", token, "", object{"list_id": list["id"], "parent_id": parent["id"], "title": "Child"}), 201)
+	expect(t, call(h, "POST", "tasks", token, "", object{"list_id": list["id"], "parent_id": child["id"], "title": "Grandchild"}), 422)
+	expect(t, call(h, "POST", "tasks", token, "", object{"list_id": other["id"], "parent_id": parent["id"], "title": "Wrong list"}), 422)
+	expect(t, call(h, "PATCH", fmt.Sprintf("tasks/%.0f", parent["id"]), token, "", object{"parent_id": parent["id"]}), 422)
+	expect(t, call(h, "DELETE", fmt.Sprintf("tasks/%.0f", parent["id"]), token, "", nil), 204)
+	expect(t, call(h, "GET", fmt.Sprintf("tasks/%.0f", child["id"]), token, "", nil), 404)
+}

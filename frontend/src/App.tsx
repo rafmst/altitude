@@ -1,5 +1,6 @@
 import {
   compareTasks,
+  groupSubtasks,
   moveItem,
   paginateCompletedTasks,
   completedTaskBatchSize,
@@ -41,6 +42,7 @@ import {
   SidebarToggle,
   Plus,
   SquarePlus,
+  Subtasks,
   ChevronDown,
   LayoutList,
   Columns3,
@@ -75,6 +77,7 @@ export default function App() {
   const [mode, setMode] = useState<
     "loading" | "auth" | "setup" | "welcome" | "account"
   >("loading");
+  const [collapsedTaskIds, setCollapsedTaskIds] = useState<number[]>([]);
   const [listId, setListId] = useState(0);
   const [headerScrolled, setHeaderScrolled] = useState(
     () => window.scrollY > 0,
@@ -211,6 +214,7 @@ export default function App() {
     const expired = () => {
       setData({ lists: [], tasks: [] });
       setListId(0);
+      setCollapsedTaskIds([]);
       setTask(null);
       setDraftTask(null);
       setModal(null);
@@ -355,6 +359,7 @@ export default function App() {
     try {
       const created = await api.request<Task>("/tasks", "POST", {
         list_id: source.list_id,
+        parent_id: source.parent_id ?? null,
         title: source.title,
         description: source.description,
         status: source.status,
@@ -456,15 +461,25 @@ export default function App() {
     .filter(
       (t) =>
         t.list_id === listId &&
+        (view !== "board" || t.parent_id == null) &&
         t.title.toLowerCase().includes(search.toLowerCase()) &&
         (filter === "all" ||
           (filter === "open" ? t.status !== "Done" : t.status === "Done")),
     )
     .sort(compareTasks(sort, sortDescending));
-  const { tasks, remainingCompleted } = paginateCompletedTasks(
+  const { tasks: paginatedTasks, remainingCompleted } = paginateCompletedTasks(
     matchingTasks,
     completedLimit,
   );
+  const tasks = view === "list" ? groupSubtasks(paginatedTasks, data.tasks.filter((item) => item.list_id === listId).sort(compareTasks(sort, sortDescending))) : paginatedTasks;
+  const visibleTasks = tasks.filter((item) =>
+    item.parent_id == null || !collapsedTaskIds.includes(item.parent_id),
+  );
+  const subtaskCounts = new Map<number, number>();
+  for (const item of data.tasks) {
+    if (item.parent_id != null)
+      subtaskCounts.set(item.parent_id, (subtaskCounts.get(item.parent_id) ?? 0) + 1);
+  }
   const loadMoreCompleted = remainingCompleted > 0 ? (
     <div className="load-completed">
       <Button
@@ -476,7 +491,7 @@ export default function App() {
       <span role="status">{remainingCompleted} remaining</span>
     </div>
   ) : null;
-  const selectedTasks = tasks.filter((item) =>
+  const selectedTasks = visibleTasks.filter((item) =>
     selectedTaskIds.includes(item.id),
   );
   function selectTask(id: number, individual = false) {
@@ -494,7 +509,7 @@ export default function App() {
         ? statuses.flatMap((status) =>
             tasks.filter((item) => item.status === status),
           )
-        : tasks;
+        : visibleTasks;
     const ids = order.map((item) => item.id);
     if (!ids.includes(id)) return;
     if (!ids.some((item) => item === selectionAnchor.current))
@@ -649,7 +664,7 @@ export default function App() {
     const visible =
       view === "board"
         ? tasks.filter((item) => item.status === source?.status)
-        : tasks;
+        : visibleTasks;
     const target =
       visible[visible.findIndex((item) => item.id === id) + direction];
     if (target) void reorderTasks(id, target.id, direction === 1);
@@ -736,7 +751,7 @@ export default function App() {
   async function deleteTask() {
     if (!task) return;
     await api.request("/tasks/" + task.id, "DELETE");
-    setData((d) => ({ ...d, tasks: d.tasks.filter((t) => t.id !== task.id) }));
+    setData((d) => ({ ...d, tasks: d.tasks.filter((t) => t.id !== task.id && t.parent_id !== task.id) }));
   }
   async function deleteList() {
     if (!list) throw new Error("This list is no longer available.");
@@ -1491,7 +1506,7 @@ export default function App() {
                   ))}
                 </div>
               )}
-              {tasks.map((t) => (
+              {visibleTasks.map((t) => (
                 <TaskRow
                   key={t.id}
                   dragProps={taskDrag.itemProps(t.id)}
@@ -1510,6 +1525,13 @@ export default function App() {
                       sequence: contextSequence.current,
                     });
                   }}
+                  subtaskCount={subtaskCounts.get(t.id) ?? 0}
+                  subtasksExpanded={!collapsedTaskIds.includes(t.id)}
+                  toggleSubtasks={() => setCollapsedTaskIds((current) =>
+                    current.includes(t.id)
+                      ? current.filter((id) => id !== t.id)
+                      : [...current, t.id],
+                  )}
                   task={t}
                   taskId={taskReference(t, listPrefixes)}
                   selected={selectedTaskIds.includes(t.id)}
@@ -1688,6 +1710,14 @@ export default function App() {
                           >
                             {t.priority !== "None" && "⚑ " + t.priority}
                           </span>
+                          {(subtaskCounts.get(t.id) ?? 0) > 0 && (
+                            <span className="subtask-count" role="img"
+                              aria-label={`${subtaskCounts.get(t.id)} subtasks`}
+                              title={`${subtaskCounts.get(t.id)} subtasks`}>
+                              <Subtasks size={14} />
+                              {subtaskCounts.get(t.id)}
+                            </span>
+                          )}
                         </div>
                       </button>
                     ))}
@@ -1827,14 +1857,14 @@ export default function App() {
           onCancel={() => setBulkDelete(false)}
           onConfirm={async () => {
             const workspaceId = data.workspace?.id;
-            for (const selected of selectedTasks) {
+            for (const selected of selectedTasks.filter((item) => !selectedTaskIds.includes(item.parent_id ?? -1))) {
               await api.request("/tasks/" + selected.id, "DELETE");
               setData((current) =>
                 current.workspace?.id === workspaceId
                   ? {
                       ...current,
                       tasks: current.tasks.filter(
-                        (item) => item.id !== selected.id,
+                        (item) => item.id !== selected.id && item.parent_id !== selected.id,
                       ),
                     }
                   : current,
@@ -1922,7 +1952,27 @@ export default function App() {
           key={task.id}
           task={task}
           taskId={taskReference(task, listPrefixes)}
+          parentTask={data.tasks.find((item) => item.id === task.parent_id)}
           listColor={data.lists.find((item) => item.id === task.list_id)?.color}
+          subtasks={data.tasks.filter((item) => item.parent_id === task.id)}
+          openSubtask={setTask}
+          patchSubtask={patchTask}
+          addSubtask={async (subtask) => {
+            const workspaceId = data.workspace?.id;
+            const userId = data.user?.id;
+            const created = await api.request<Task>("/tasks", "POST", {
+              list_id: task.list_id,
+              parent_id: task.id,
+              title: subtask.title,
+              status: subtask.status,
+              priority: subtask.priority,
+            });
+            setData((current) =>
+              current.workspace?.id === workspaceId && current.user?.id === userId
+                ? { ...current, tasks: [...current.tasks, created] }
+                : current,
+            );
+          }}
           save={saveTask}
           remove={deleteTask}
           duplicate={async (source) => {
@@ -1935,7 +1985,7 @@ export default function App() {
       {taskToDelete && (
         <ConfirmationModal
           title="Delete task?"
-          description={<>“{taskToDelete.title}” will be permanently deleted.</>}
+          description={<>“{taskToDelete.title}” and its subtasks will be permanently deleted.</>}
           confirmLabel="Delete task"
           busyLabel="Deleting…"
           variant="danger"
@@ -1946,7 +1996,7 @@ export default function App() {
             await api.request("/tasks/" + id, "DELETE");
             setData((current) => ({
               ...current,
-              tasks: current.tasks.filter((item) => item.id !== id),
+              tasks: current.tasks.filter((item) => item.id !== id && item.parent_id !== id),
             }));
             hoveredTask.current = null;
             setTaskToDelete(null);
