@@ -6,6 +6,7 @@ import {
   completedTaskBatchSize,
   type TaskSort,
 } from "./lib/taskOrder";
+import { parseDate } from "./lib/calendar";
 import { useDragOrder } from "./hooks/useDragOrder";
 import { listTaskPrefixes, taskReference } from "./lib/taskReferences";
 import type { AppTheme } from "./components/molecules/AppearanceSelector";
@@ -43,6 +44,7 @@ import {
   Plus,
   SquarePlus,
   Subtasks,
+  Calendar,
   ChevronDown,
   LayoutList,
   Columns3,
@@ -463,13 +465,13 @@ export default function App() {
         t.list_id === listId &&
         (view !== "board" || t.parent_id == null) &&
         t.title.toLowerCase().includes(search.toLowerCase()) &&
-        (filter === "all" ||
+        (view === "board" || filter === "all" ||
           (filter === "open" ? t.status !== "Done" : t.status === "Done")),
     )
     .sort(compareTasks(sort, sortDescending));
   const { tasks: paginatedTasks, remainingCompleted } = paginateCompletedTasks(
     matchingTasks,
-    completedLimit,
+    view === "board" ? Infinity : completedLimit,
   );
   const tasks = view === "list" ? groupSubtasks(paginatedTasks, data.tasks.filter((item) => item.list_id === listId).sort(compareTasks(sort, sortDescending))) : paginatedTasks;
   const visibleTasks = tasks.filter((item) =>
@@ -675,7 +677,6 @@ export default function App() {
       setModal("list");
       return;
     }
-    setFilter("all");
     setSearch("");
     setDraftTask({
       id: -Date.now(),
@@ -1324,7 +1325,7 @@ export default function App() {
               )}
             </div>
             <div className="header-controls">
-              <PopupMenu
+              {view === "list" && <PopupMenu
                 label={`Filter tasks: ${filter === "all" ? "All tasks" : filter === "open" ? "Open tasks" : "Completed"}`}
                 className="filter"
                 trigger={
@@ -1360,7 +1361,7 @@ export default function App() {
                     onSelect: () => setFilter("done"),
                   },
                 ]}
-              />
+              />}
               <PopupMenu
                 label={`View: ${view === "list" ? "List" : "Kanban"}`}
                 accentColor={list?.color}
@@ -1375,16 +1376,16 @@ export default function App() {
                     keepOpen: true,
                     onSelect: () => setShowTaskIds(!showTaskIds),
                   },
-                  {
+                  ...(view === "list" ? [{
                     id: "completed",
                     label: "Show completed tasks",
                     icon: <CircleCheck size={16} />,
-                    kind: "checkbox",
+                    kind: "checkbox" as const,
                     checked: filter !== "open",
                     keepOpen: true,
                     onSelect: () =>
                       setFilter(filter === "open" ? "all" : "open"),
-                  },
+                  }] : []),
                   {
                     id: "custom",
                     label: "Custom sort",
@@ -1710,6 +1711,18 @@ export default function App() {
                           >
                             {t.priority !== "None" && "⚑ " + t.priority}
                           </span>
+                          {t.due_date && (
+                            <span className="card-due-date" aria-label={`Due date: ${t.due_date}`}>
+                              <Calendar size={14} />
+                              <time dateTime={t.due_date}>
+                                {parseDate(t.due_date)?.toLocaleDateString(undefined, {
+                                  month: "short", day: "numeric",
+                                  ...(t.due_date.slice(0, 4) !== String(new Date().getFullYear())
+                                    ? { year: "numeric" } : {}),
+                                }) ?? t.due_date}
+                              </time>
+                            </span>
+                          )}
                           {(subtaskCounts.get(t.id) ?? 0) > 0 && (
                             <span className="subtask-count" role="img"
                               aria-label={`${subtaskCounts.get(t.id)} subtasks`}
