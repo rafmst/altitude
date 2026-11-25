@@ -1,4 +1,10 @@
-import { compareTasks, moveItem, type TaskSort } from "./lib/taskOrder";
+import {
+  compareTasks,
+  moveItem,
+  paginateCompletedTasks,
+  completedTaskBatchSize,
+  type TaskSort,
+} from "./lib/taskOrder";
 import { useDragOrder } from "./hooks/useDragOrder";
 import { listTaskPrefixes, taskReference } from "./lib/taskReferences";
 import type { AppTheme } from "./components/molecules/AppearanceSelector";
@@ -114,6 +120,10 @@ export default function App() {
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState<TaskSort>("custom");
   const [sortDescending, setSortDescending] = useState(false);
+  const [completedLimit, setCompletedLimit] = useState(completedTaskBatchSize);
+  useEffect(() => {
+    setCompletedLimit(completedTaskBatchSize);
+  }, [viewKey, mode, search, filter, sort, sortDescending]);
   const [reordering, setReordering] = useState(false);
   const reorderPending = useRef(false);
   const taskDrag = useDragOrder(
@@ -442,7 +452,7 @@ export default function App() {
   ]);
   const listPrefixes = listTaskPrefixes(data.lists);
   const list = data.lists.find((l) => l.id === listId);
-  const tasks = data.tasks
+  const matchingTasks = data.tasks
     .filter(
       (t) =>
         t.list_id === listId &&
@@ -451,6 +461,21 @@ export default function App() {
           (filter === "open" ? t.status !== "Done" : t.status === "Done")),
     )
     .sort(compareTasks(sort, sortDescending));
+  const { tasks, remainingCompleted } = paginateCompletedTasks(
+    matchingTasks,
+    completedLimit,
+  );
+  const loadMoreCompleted = remainingCompleted > 0 ? (
+    <div className="load-completed">
+      <Button
+        size="small"
+        onClick={() => setCompletedLimit((limit) => limit + completedTaskBatchSize)}
+      >
+        Load {Math.min(completedTaskBatchSize, remainingCompleted)} more completed tasks
+      </Button>
+      <span role="status">{remainingCompleted} remaining</span>
+    </div>
+  ) : null;
   const selectedTasks = tasks.filter((item) =>
     selectedTaskIds.includes(item.id),
   );
@@ -1506,6 +1531,7 @@ export default function App() {
                   }
                 />
               ))}
+              {loadMoreCompleted}
               {draftTask && draftTask.list_id === listId && (
                 <TaskRow
                   key={draftTask.id}
@@ -1572,7 +1598,7 @@ export default function App() {
                     <span>
                       <strong>{s}</strong>
                       <small>
-                        {tasks.filter((t) => t.status === s).length}
+                        {matchingTasks.filter((t) => t.status === s).length}
                       </small>
                     </span>
                     <button
@@ -1665,6 +1691,7 @@ export default function App() {
                         </div>
                       </button>
                     ))}
+                  {s === "Done" && loadMoreCompleted}
                   {draftTask &&
                     draftTask.list_id === listId &&
                     draftTask.status === s && (

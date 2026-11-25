@@ -48,10 +48,14 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
     val list = model.lists.firstOrNull { it.id == model.listId }
     val accent = listColor(list?.color ?: "#9271df")
     val favorites = model.lists.filter { it.favorite }.sortedBy { it.favoritePosition }
-    val visible = model.tasks.filter {
+    var completedLimit by rememberSaveable(model.serverUrl, model.userEmail, model.workspaceId, model.listId, query, statusFilter) { mutableStateOf(24) }
+    val matching = model.tasks.filter {
         it.listId == model.listId && (it.title.contains(query, true) || it.description.contains(query, true)) &&
             (statusFilter == "All statuses" || it.status == statusFilter)
     }.sortedBy { it.status == "Done" }
+    val remainingCompleted = (matching.count { it.status == "Done" } - completedLimit).coerceAtLeast(0)
+    var completedSeen = 0
+    val visible = matching.filter { it.status != "Done" || ++completedSeen <= completedLimit }
     fun newTask() { model.dismissError(); selected = null; editing = true }
 
     if (settingsOpen) {
@@ -144,7 +148,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                     SearchField(query) { query = it }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Tasks", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                        Text("${visible.size}", Modifier.padding(start = 8.dp), color = MutedInk, style = MaterialTheme.typography.bodySmall)
+                        Text("${matching.size}", Modifier.padding(start = 8.dp), color = MutedInk, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.weight(1f))
                         var filterOpen by remember { mutableStateOf(false) }
                         Box {
@@ -171,7 +175,16 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                         items(visible, key = { it.id }) { task ->
                             TaskRow(task, !model.busy, { model.toggle(task) }) { model.dismissError(); selected = task; editing = true }
                         }
-
+                        if (remainingCompleted > 0) {
+                            item(key = "load-completed") {
+                                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    OutlinedButton(onClick = { completedLimit += 24 }) {
+                                        Text("Load ${minOf(24, remainingCompleted)} more completed tasks")
+                                    }
+                                    Text("$remainingCompleted remaining", style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                                }
+                            }
+                        }
                     }
                 }
             } else {

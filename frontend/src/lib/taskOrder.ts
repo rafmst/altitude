@@ -62,3 +62,14 @@ export function moveItem(
   next.splice(index + (target !== undefined && after ? 1 : 0), 0, source);
   return next;
 }
+
+export const completedTaskBatchSize = 24;
+
+/** Keep every open task and reveal completed tasks in batches after filtering/sorting. */
+export function paginateCompletedTasks(tasks: Task[], limit: number) {
+  let completed = 0;
+  const visible = tasks.filter(
+    (task) => task.status !== "Done" || ++completed <= limit,
+  );
+  return { tasks: visible, remainingCompleted: Math.max(0, completed - limit) };
+}

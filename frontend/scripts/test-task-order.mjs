@@ -23,7 +23,7 @@ try {
       compiled.replace('"../types"', '"./types.mjs"'),
     );
   }
-  const { moveItem, compareTasks } = await import(join(temporary, "order.mjs"));
+  const { moveItem, compareTasks, paginateCompletedTasks, completedTaskBatchSize } = await import(join(temporary, "order.mjs"));
   assert.deepEqual(moveItem([1, 2, 3, 4], 4, 2), [1, 4, 2, 3]);
   assert.deepEqual(moveItem([1, 2, 3, 4], 1, 3, true), [2, 3, 1, 4]);
   assert.deepEqual(moveItem([1, 2, 3], 1), [2, 3, 1]);
@@ -88,8 +88,22 @@ try {
   assert.deepEqual([...mixed].sort(compareTasks("az", true)).map((task) => task.id), [3, 2, 1, 4]);
   const reopened = tasks.map((task) => task.id === 1 ? { ...task, status: "Backlog" } : task);
   assert.deepEqual(reopened.sort(compareTasks("az")).map((task) => task.id), [1, 2, 3]);
+  assert.equal(completedTaskBatchSize, 24);
+  const many = Array.from({ length: 75 }, (_, id) => ({ ...tasks[0], id: id + 10 }));
+  const open = Array.from({ length: 30 }, (_, id) => ({ ...tasks[1], id: id + 100 }));
+  const mixedPages = [...many.slice(0, 5), ...open, ...many.slice(5)];
+  for (const [limit, shown, remaining] of [[24, 24, 51], [48, 48, 27], [72, 72, 3], [96, 75, 0]]) {
+    const page = paginateCompletedTasks(mixedPages, limit);
+    assert.deepEqual(page.tasks.filter((task) => task.status !== "Done"), open);
+    assert.deepEqual(page.tasks.filter((task) => task.status === "Done"), many.slice(0, shown));
+    assert.equal(page.remainingCompleted, remaining);
+  }
+  assert.equal(paginateCompletedTasks(open, 24).tasks.length, 30);
+  assert.equal(paginateCompletedTasks([], 24).remainingCompleted, 0);
+  assert.equal(paginateCompletedTasks(many.slice(0, 24), 24).remainingCompleted, 0);
+  assert.equal(paginateCompletedTasks(many.slice(0, 25), 24).remainingCompleted, 1);
   console.log(
-    "PASS: task ordering, insertion, invalid targets, sort directions, completed tasks last, reopening, undated tasks, and stable ties.",
+    "PASS: task ordering, insertion, invalid targets, sort directions, completed tasks last, reopening, completed-task pagination, undated tasks, and stable ties.",
   );
 } finally {
   await rm(temporary, { recursive: true, force: true });
