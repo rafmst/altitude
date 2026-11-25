@@ -8,12 +8,25 @@ import java.net.CookiePolicy
 import java.net.HttpURLConnection
 import java.net.URI
 
-/** A single session owns its cookies. No credentials are written to disk. */
-class AltitudeApi(private val base: String = BuildConfig.API_URL) {
+/** Access tokens remain in memory; refresh cookies use device-encrypted storage. */
+class AltitudeApi(private val base: String = BuildConfig.API_URL, private val sessionStore: SessionStore? = null) {
     private val cookies = CookieManager(null, CookiePolicy.ACCEPT_ORIGINAL_SERVER)
     private var access: String? = null
 
-    fun clearSession() { access = null; cookies.cookieStore.removeAll() }
+    fun clearSession() { access = null; cookies.cookieStore.removeAll(); sessionStore?.clear() }
+
+    suspend fun restore(): Boolean = withContext(Dispatchers.IO) {
+        val cookie = sessionStore?.read(base) ?: return@withContext false
+        cookies.put(URI("$base/auth/refresh"), mapOf("Set-Cookie" to listOf(cookie)))
+        val response = transport("/auth/refresh", "POST", null)
+        if (response.first == 401) {
+            clearSession()
+            return@withContext false
+        }
+        check(response.first in 200..299) { "Could not restore your session. Please retry." }
+        access = JSONObject(response.second).getString("access_token")
+        true
+    }
 
     suspend fun authenticate(register: Boolean, name: String, email: String, password: String, confirmation: String) {
         val body = JSONObject().put("email", email).put("password", password)
@@ -33,8 +46,11 @@ class AltitudeApi(private val base: String = BuildConfig.API_URL) {
                 access = JSONObject(refreshed.second).getString("access_token")
                 result = transport(path, method, body)
             } else {
-                clearSession()
-                throw SessionExpired()
+                if (refreshed.first == 401) {
+                    clearSession()
+                    throw SessionExpired()
+                }
+                throw IllegalStateException("Could not refresh your session. Please retry.")
             }
         }
         if (result.first !in 200..299) {
@@ -62,6 +78,11 @@ class AltitudeApi(private val base: String = BuildConfig.API_URL) {
             }
             val status = connection.responseCode
             cookies.put(uri, connection.headerFields.filterKeys { it != null })
+            connection.headerFields.filterKeys { it?.equals("Set-Cookie", ignoreCase = true) == true }
+                .values.flatten().filter { it.startsWith("height_refresh=") }.forEach { cookie ->
+                    if (path == "/auth/logout" || (path == "/auth/refresh" && status == 401)) sessionStore?.clear()
+                    else sessionStore?.save(base, cookie)
+                }
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             return status to (stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "")
         } finally { connection.disconnect() }

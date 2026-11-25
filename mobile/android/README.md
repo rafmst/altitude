@@ -69,7 +69,7 @@ For later alpha versions, increase the version code:
 - Task search and status filtering within the selected list, with tasks displayed together in list order.
 - Full-screen task creation and editing: title, description, list, status, priority, and due date; unsaved-change confirmation and date validation.
 - Complete and reopen tasks, refresh data, and sign out.
-- In-memory access tokens and refresh cookies, automatic refresh on expired access tokens, and no credential storage on disk. Activity rotation retains the session; process termination requires signing in again.
+- In-memory access tokens and automatic refresh on expired access tokens. Refresh cookies are encrypted with Android Keystore and excluded from backups, allowing sessions to resume after process termination. Sign-out and server changes clear the saved session. Expired or revoked sessions require signing in again.
 - Loading and API error feedback. Failed saves keep the editor open.
 
 This is an initial native client, not full web feature parity. List customization, deletion, board views, ordering, offline support, persistent sign-in, and notifications are not implemented. Task descriptions are edited as raw text; existing rich text/Markdown from other clients is not rendered. Changes reload from the server after saving; there is no background synchronization.

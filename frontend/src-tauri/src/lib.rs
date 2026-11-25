@@ -3,11 +3,15 @@ mod app_icon;
 use serde::Serialize;
 use tauri::{Manager, State};
 mod server;
+#[cfg(desktop)]
+mod session;
 use std::sync::Mutex;
 
 struct Connection {
     client: reqwest::Client,
     base: Option<String>,
+    #[cfg(desktop)]
+    jar: std::sync::Arc<reqwest::cookie::Jar>,
 }
 struct ApiClient(Mutex<Connection>);
 #[derive(Serialize)]
@@ -16,7 +20,7 @@ struct ApiResponse {
     body: String,
 }
 
-// Native cookie storage stays in Rust memory. No refresh secret crosses into JavaScript.
+// Refresh credentials stay in native storage and never cross into JavaScript.
 #[tauri::command]
 async fn api_request(
     state: State<'_, ApiClient>,
@@ -54,7 +58,7 @@ async fn api_request(
         "DELETE" => reqwest::Method::DELETE,
         _ => return Err("Invalid method".into()),
     };
-    let (client, base) = {
+    let (client, base, _jar) = {
         let connection = state
             .0
             .lock()
@@ -62,6 +66,16 @@ async fn api_request(
         (
             connection.client.clone(),
             connection.base.clone().ok_or("Choose your server first")?,
+            {
+                #[cfg(desktop)]
+                {
+                    Some(connection.jar.clone())
+                }
+                #[cfg(mobile)]
+                {
+                    None::<std::sync::Arc<reqwest::cookie::Jar>>
+                }
+            },
         )
     };
     let mut request = client.request(verb, format!("{base}{path}"));
@@ -76,6 +90,32 @@ async fn api_request(
         .await
         .map_err(|_| "Could not connect to the API")?;
     let status = response.status().as_u16();
+    #[cfg(desktop)]
+    {
+        let connection = state
+            .0
+            .lock()
+            .map_err(|_| "Could not read the server connection")?;
+        // Ignore responses from a connection replaced while this request was in flight.
+        if connection.base.as_deref() == Some(base.as_str())
+            && std::sync::Arc::ptr_eq(
+                &connection.jar,
+                _jar.as_ref().ok_or("Missing session storage")?,
+            )
+        {
+            if route == "/auth/logout" || (route == "/auth/refresh" && status == 401) {
+                session::clear(&base)?;
+            } else {
+                for cookie in response.headers().get_all(reqwest::header::SET_COOKIE) {
+                    if let Ok(cookie) = cookie.to_str() {
+                        if cookie.starts_with("height_refresh=") {
+                            session::save(&base, cookie)?;
+                        }
+                    }
+                }
+            }
+        }
+    }
     let body = response
         .text()
         .await
@@ -102,7 +142,8 @@ async fn set_server_url(
     url: String,
 ) -> Result<String, String> {
     let base = server::normalize(&url)?;
-    let client = server::client()?;
+    let jar = std::sync::Arc::new(reqwest::cookie::Jar::default());
+    let client = server::client_with_jar(jar.clone())?;
     server::check(&client, &base).await?;
     let mut connection = state
         .0
@@ -113,11 +154,16 @@ async fn set_server_url(
         .app_config_dir()
         .map_err(|_| "Could not find app configuration")?
         .join("server.json");
+    if let Some(previous) = &connection.base {
+        session::clear(previous)?;
+    }
+    session::clear(&base)?;
     server::save(&path, &base)?;
     // A new client has a fresh cookie jar. Never carry a session to a different server.
     *connection = Connection {
         client,
         base: Some(base.clone()),
+        jar,
     };
     Ok(base)
 }
@@ -145,8 +191,13 @@ pub fn run() {
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("server.json");
             let base = server::load(&path).unwrap_or(None);
+            let jar = std::sync::Arc::new(reqwest::cookie::Jar::default());
+            if let Some(base) = &base {
+                session::restore(base, &jar).map_err(std::io::Error::other)?;
+            }
             app.manage(ApiClient(Mutex::new(Connection {
-                client: server::client().map_err(std::io::Error::other)?,
+                client: server::client_with_jar(jar.clone()).map_err(std::io::Error::other)?,
+                jar,
                 base,
             })));
             if let Err(error) = app_icon::initialize(app.handle()) {

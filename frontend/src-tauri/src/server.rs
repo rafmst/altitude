@@ -24,9 +24,16 @@ pub fn normalize(input: &str) -> Result<String, String> {
     Ok(url.to_string())
 }
 
+#[cfg(any(mobile, test))]
 pub fn client() -> Result<reqwest::Client, String> {
+    client_with_jar(std::sync::Arc::new(reqwest::cookie::Jar::default()))
+}
+
+pub fn client_with_jar(
+    jar: std::sync::Arc<reqwest::cookie::Jar>,
+) -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .cookie_store(true)
+        .cookie_provider(jar)
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(std::time::Duration::from_secs(10))
         .timeout(std::time::Duration::from_secs(30))

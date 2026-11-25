@@ -19,7 +19,8 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     private val preferences = application.getSharedPreferences("server", 0)
     var serverUrl by mutableStateOf(preferences.getString("url", null)); private set
     var editingServer by mutableStateOf(false); private set
-    private var api = AltitudeApi(serverUrl ?: BuildConfig.API_URL)
+    private val sessionStore = SessionStore(application)
+    private var api = AltitudeApi(serverUrl ?: BuildConfig.API_URL, sessionStore)
     fun changeServer() { if (!busy) { error = null; editingServer = true } }
     fun cancelServerChange() { if (!busy) { error = null; editingServer = false } }
     fun connectServer(input: String) = run {
@@ -31,7 +32,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
         check(saved) { "Could not save the server address." }
         reset()
-        api = candidate
+        api = AltitudeApi(normalized, sessionStore)
         serverUrl = normalized
         editingServer = false
     }
@@ -47,6 +48,15 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     var tasks by mutableStateOf(emptyList<Task>()); private set
     var workspaceId by mutableStateOf<Int?>(null); private set
     var listId by mutableStateOf<Int?>(null); private set
+
+    init {
+        if (serverUrl != null) run {
+            if (api.restore()) {
+                load()
+                signedIn = true
+            }
+        }
+    }
 
     fun dismissError() { error = null }
     private fun run(showProgress: Boolean = true, action: suspend () -> Unit) {

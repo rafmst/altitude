@@ -161,7 +161,7 @@ npm run tauri build
 
 Desktop builds accept HTTP for private LAN/Tailscale servers and HTTPS where configured. HTTPS uses trusted system/public certificates; certificate checks are never silently bypassed. The web app continues to use its current origin, and the Tauri mobile experiment retains its compile-time `ALTITUDE_API_URL` setting.
 
-The native bridge accepts only relative API paths and known HTTP methods. It disables redirects and keeps the refresh cookie inside Rust's memory-only cookie jar. Access tokens remain in JS memory. Native sessions survive frontend reloads while the process runs, but require sign-in after quitting or switching servers. Tokens are not written into localStorage or plaintext files.
+The native bridge accepts only relative API paths and known HTTP methods. It disables redirects and keeps the refresh cookie in native code, backed by the OS credential store (macOS Keychain, Windows Credential Manager, or Linux Secret Service). Access tokens remain in JS memory. Sessions resume after quitting and reopening; sign-out and server changes clear the saved session. Expired or revoked sessions require sign-in. Tokens are not written into localStorage or plaintext files.
 
 When connecting to the native Umbrel app, the package must whitelist `/api/*` through Umbrel's outer login gate. The prepared package includes this setting; Altitude's API still enforces its own account authentication. Existing installations need the updated package configuration before a desktop client can connect. The browser UI remains behind Umbrel login.
 
