@@ -13,7 +13,7 @@ android {
     namespace = "com.altitude.android"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.altitude.android"
+        applicationId = "eu.rafms.altitude"
         minSdk = 26
         targetSdk = 35
         versionCode = appVersionCode

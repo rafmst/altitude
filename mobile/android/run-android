@@ -38,7 +38,7 @@ ANDROID_HOME="$SDK_DIR" "$ANDROID_DIR/gradlew" -p "$ANDROID_DIR" \
 printf '\nInstalling and opening Altitude on USB…\n'
 "$ADB_BIN" -d reverse tcp:8080 tcp:8080
 "$ADB_BIN" -d install -r "$ANDROID_DIR/app/build/outputs/apk/debug/app-debug.apk"
-"$ADB_BIN" -d shell am start -n com.altitude.android/.MainActivity
+"$ADB_BIN" -d shell am start -n eu.rafms.altitude/com.altitude.android.MainActivity
 printf '\nAltitude is open. Sign in again if the app restarted.\n'
 
 printf '\nOpening USB screen mirroring…\n'
