@@ -6,10 +6,6 @@
 
 Altitude is a small, personal task manager inspired by Height's calm, compact interface. This is an independent implementation, not an official continuation of Height.
 
-<p align="center">
-  <img src="docs/images/altitude-screenshot.png" alt="Altitude web app showing its sidebar and main task list" width="100%">
-</p>
-
 ## What works
 
 - Create and customize flat lists: name, description, color, and symbol.
