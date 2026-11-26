@@ -1,0 +1,158 @@
+#!/usr/bin/env node
+const assert = require("node:assert/strict");
+const {
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  rmdirSync,
+  statSync,
+  writeFileSync,
+} = require("node:fs");
+const { join } = require("node:path");
+
+const usage = "Usage: ./version-bump <patch|minor|major>";
+const [kind, ...extra] = process.argv.slice(2);
+const part = ["major", "minor", "patch"].indexOf(kind);
+
+function replaceValue(contents, pattern, current, next, file) {
+  const match = contents.match(pattern);
+  assert.equal(
+    match?.[2],
+    current,
+    `${file}: expected ${current}, found ${match?.[2] ?? "no version field"}`,
+  );
+  return contents.replace(pattern, (_, prefix) => prefix + next);
+}
+
+function writeAtomically(path, contents) {
+  const temporary = `${path}.version-bump-${process.pid}`;
+  writeFileSync(temporary, contents, {
+    flag: "wx",
+    mode: statSync(path).mode & 0o777,
+  });
+  try {
+    renameSync(temporary, path);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
+function bumpVersion() {
+  const files = [
+    "frontend/package.json",
+    "frontend/package-lock.json",
+    "frontend/src-tauri/tauri.conf.json",
+    "frontend/src-tauri/Cargo.toml",
+    "frontend/src-tauri/Cargo.lock",
+    "mobile/android/gradle.properties",
+    "deploy/umbrel/native/altitude-private/umbrel-app.yml",
+  ];
+  const originals = files.map((file) =>
+    readFileSync(join(__dirname, file), "utf8"),
+  );
+  const [
+    packageJson,
+    npmLock,
+    tauriConfig,
+    cargoToml,
+    cargoLock,
+    android,
+    umbrel,
+  ] = originals;
+  const { version } = JSON.parse(packageJson);
+  assert.match(
+    version,
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/,
+    "Expected a major.minor.patch version",
+  );
+  const segments = version.split(".").map(BigInt);
+  const nextVersion = segments
+    .map((value, index) => {
+      if (index === part) return value + 1n;
+      return index < part ? value : 0n;
+    })
+    .join(".");
+
+  const codePattern = /^(ALTITUDE_VERSION_CODE=)([1-9]\d*)(?=\r?$)/m;
+  const code = android.match(codePattern)?.[2];
+  assert.ok(
+    code && Number(code) < 2_100_000_000,
+    "Android version code must be positive and below 2100000000 to bump it",
+  );
+  const nextCode = Number(code) + 1;
+
+  const jsonVersion = /^(  "version": ")([^"]+)(?=")/m;
+  const lockRootVersion =
+    /(^    "": \{\r?\n(?:      [^\r\n]*\r?\n)*?      "version": ")([^"]+)(?=")/m;
+  const cargoPackage =
+    /(^\[package\]\r?\n(?:[^\[\r\n][^\r\n]*\r?\n)*?version = ")([^"]+)(?=")/m;
+  const cargoLockedPackage =
+    /(^\[\[package\]\]\r?\nname = "altitude"\r?\nversion = ")([^"]+)(?=")/m;
+  const androidName = /^(ALTITUDE_VERSION_NAME=)([^\r\n]+)/m;
+  const umbrelVersion = /^(version: )([^\r\n]+)/m;
+
+  const updates = [
+    replaceValue(packageJson, jsonVersion, version, nextVersion, files[0]),
+    replaceValue(
+      replaceValue(npmLock, jsonVersion, version, nextVersion, files[1]),
+      lockRootVersion,
+      version,
+      nextVersion,
+      files[1],
+    ),
+    replaceValue(tauriConfig, jsonVersion, version, nextVersion, files[2]),
+    replaceValue(cargoToml, cargoPackage, version, nextVersion, files[3]),
+    replaceValue(cargoLock, cargoLockedPackage, version, nextVersion, files[4]),
+    replaceValue(
+      replaceValue(android, androidName, version, nextVersion, files[5]),
+      codePattern,
+      code,
+      nextCode,
+      files[5],
+    ),
+    replaceValue(umbrel, umbrelVersion, version, nextVersion, files[6]),
+  ];
+
+  let written = 0;
+  try {
+    for (const [index, file] of files.entries()) {
+      writeAtomically(join(__dirname, file), updates[index]);
+      written++;
+    }
+  } catch (error) {
+    for (let index = written - 1; index >= 0; index--) {
+      try {
+        writeAtomically(join(__dirname, files[index]), originals[index]);
+      } catch (rollbackError) {
+        console.error(
+          `Could not restore ${files[index]}: ${rollbackError.message}`,
+        );
+      }
+    }
+    throw error;
+  }
+  console.log(
+    `Altitude ${version} → ${nextVersion} (Android version code ${code} → ${nextCode})`,
+  );
+}
+
+try {
+  if (kind === "--help" && !extra.length) {
+    console.log(usage);
+  } else {
+    assert.ok(part >= 0 && !extra.length, usage);
+    const localDirectory = join(__dirname, ".local");
+    const lock = join(localDirectory, "version-bump.lock");
+    mkdirSync(localDirectory, { recursive: true });
+    mkdirSync(lock);
+    try {
+      bumpVersion();
+    } finally {
+      rmdirSync(lock);
+    }
+  }
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

@@ -141,11 +141,15 @@ See [the native deployment guide](deploy/umbrel/native/README.md) for initial in
 
 ## App versions
 
-Both apps show their installed version under **Settings → About the app**. Versions use `major.minor.patch`, starting at `0.1.0`.
+Altitude shows its version under **Settings → About the app**. From the project root, choose one version bump:
 
-For web/desktop releases, update `frontend/package.json` (and its lockfile), `frontend/src-tauri/tauri.conf.json`, and the package version in `frontend/src-tauri/Cargo.toml` (and its lockfile) together. The frontend build checks that the displayed version and native package versions agree.
+```sh
+./version-bump patch
+./version-bump minor
+./version-bump major
+```
 
-For Android releases, update `ALTITUDE_VERSION_NAME` and increment `ALTITUDE_VERSION_CODE` in `mobile/android/gradle.properties`. These can also be overridden with Gradle `-P` flags for a release build. The About screen reads the packaged version and build number from `BuildConfig`.
+The command updates the web and desktop manifests and lockfiles, the Android version name, and the Umbrel app manifest. Every bump also increases Android's integer version code by one. Review and commit the changes before tagging a release.
 
 ### Continuous app builds
 
@@ -156,6 +160,30 @@ Every push to `main` runs the macOS, Linux, and Android GitHub Actions workflows
 - **Android builds:** `app-debug.apk`, an installable debug build of the standalone Kotlin client. It uses the runner’s debug signing key, so installing a later CI build may require uninstalling the previous one (which clears local app settings). For updates signed with a persistent key, use the documented alpha build process.
 
 Download artifacts from the completed workflow run in GitHub Actions. These builds require no repository secrets and do not publish releases. Choose your server URL on first launch.
+
+### Desktop releases and updates
+
+Install Altitude from [GitHub Releases](https://github.com/rafmst/altitude/releases) to get in-app updates. On Linux, keep the executable AppImage in a writable location. On macOS, extract the universal archive and move the app to a writable Applications folder. The macOS bundle uses the project's ad-hoc signing setup and may require approval on first launch.
+
+In Altitude, open **Settings → About the app → Check for updates**. If a new version is available, choose **Install update**, then reopen Altitude when installation finishes.
+
+To configure the release workflow once, generate a Tauri updater key pair from `frontend/`. Keep the private key in a secure backup and reuse it for future releases so installed apps can verify them.
+
+```sh
+npm run tauri signer generate -- -w ~/.tauri/altitude.key
+```
+
+- Set the GitHub Actions repository variable `TAURI_UPDATER_PUBLIC_KEY` to the contents of the generated public key.
+- Set the repository secret `TAURI_SIGNING_PRIVATE_KEY` to the contents of the private key. Set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the key has a password.
+
+For each release, run the version bump command, commit the changes, and push a matching annotated Git tag. For example, after committing version `0.1.1`:
+
+```sh
+git tag -a v0.1.1 -m "Altitude 0.1.1"
+git push origin v0.1.1
+```
+
+The Desktop release workflow checks the tag against the app version, builds signed Linux x86_64 and universal macOS packages, and publishes them together with `latest.json`. The updater verifies each downloaded package using the public key embedded in the installed app.
 
 ## Native Android
 

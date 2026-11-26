@@ -189,6 +189,11 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder
         .setup(|app| {
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            if app.config().plugins.0.contains_key("updater") {
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
             let path = app.path().app_config_dir()?.join("server.json");
             let base = server::load(&path).unwrap_or(None);
             let jar = std::sync::Arc::new(reqwest::cookie::Jar::default());

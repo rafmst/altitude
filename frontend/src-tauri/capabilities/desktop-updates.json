@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "desktop-updates",
+  "description": "Allow the main window to check for and install signed desktop updates.",
+  "platforms": ["linux", "macOS"],
+  "windows": ["main"],
+  "permissions": [
+    "updater:allow-check",
+    "updater:allow-download-and-install",
+    "core:resources:allow-close"
+  ]
+}

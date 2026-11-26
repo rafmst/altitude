@@ -1,5 +1,7 @@
 import { useServerConnection } from "../../lib/serverConnection";
+import { isTauri } from "@tauri-apps/api/core";
 import { AppIconSelector } from "../molecules/AppIconSelector";
+import { DesktopUpdates } from "../molecules/DesktopUpdates";
 import { SecuritySettings } from "./SecuritySettings";
 import { settingsMenus } from "../../constants/settingsNavigation";
 import { Button } from "../atoms/Button";
@@ -169,6 +171,9 @@ export function AppSettings({
               <strong>Version</strong>
               <span>{version}</span>
             </div>
+            {isTauri() && import.meta.env.VITE_DESKTOP_UPDATES === "true" && (
+              <DesktopUpdates />
+            )}
           </section>
         </>
       )}

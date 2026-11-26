@@ -1,0 +1,135 @@
+name: Desktop release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build signed ${{ matrix.platform }} update
+    strategy:
+      matrix:
+        include:
+          - platform: linux
+            runner: ubuntu-22.04
+            bundles: appimage
+            asset: Altitude-linux-x86_64.AppImage
+          - platform: macos
+            runner: macos-26
+            bundles: app
+            target: universal-apple-darwin
+            asset: Altitude-macos-universal.app.tar.gz
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Verify release tag
+        run: node scripts/check-version.mjs "$GITHUB_REF_NAME"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install macOS Rust targets
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend/src-tauri -> target
+          key: desktop-release-${{ matrix.platform }}
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev librsvg2-dev libssl-dev \
+            libdbus-1-dev patchelf libfuse2 file xdg-utils
+      - run: npm ci
+      - name: Build signed updater bundle
+        env:
+          TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          VITE_DESKTOP_UPDATES: 'true'
+          APPLE_SIGNING_IDENTITY: '-'
+          BUNDLES: ${{ matrix.bundles }}
+          BUILD_TARGET: ${{ matrix.target }}
+        shell: bash
+        run: |
+          : "${TAURI_UPDATER_PUBLIC_KEY:?Configure TAURI_UPDATER_PUBLIC_KEY in GitHub Actions variables}"
+          : "${TAURI_SIGNING_PRIVATE_KEY:?Configure TAURI_SIGNING_PRIVATE_KEY in GitHub Actions secrets}"
+          config=$(node -e '
+            const { GITHUB_REPOSITORY, TAURI_UPDATER_PUBLIC_KEY } = process.env;
+            console.log(JSON.stringify({
+              bundle: { createUpdaterArtifacts: true },
+              plugins: { updater: {
+                pubkey: TAURI_UPDATER_PUBLIC_KEY.trim(),
+                requireSignedVersion: true,
+                endpoints: [`https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/latest.json`]
+              } }
+            }));
+          ')
+          args=(--ci --bundles "$BUNDLES" --config "$config")
+          if [[ -n "$BUILD_TARGET" ]]; then
+            args+=(--target "$BUILD_TARGET")
+          fi
+          npm run tauri build -- "${args[@]}" -- --locked
+      - name: Stage release assets
+        env:
+          ASSET: ${{ matrix.asset }}
+        shell: bash
+        run: |
+          mkdir release-assets
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            bundles=(src-tauri/target/release/bundle/appimage/*.AppImage)
+          else
+            bundles=(src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz)
+          fi
+          [[ ${#bundles[@]} == 1 ]]
+          cp "${bundles[0]}" "release-assets/$ASSET"
+          cp "${bundles[0]}.sig" "release-assets/$ASSET.sig"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-release-${{ matrix.platform }}
+          path: frontend/release-assets/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-release-*
+          path: release-assets
+          merge-multiple: true
+      - name: Generate updater manifest
+        run: node frontend/scripts/write-update-manifest.mjs "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" release-assets
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
+            [[ "$draft" == true ]] || { echo 'This release is already published.' >&2; exit 1; }
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes
+          fi
+          gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false
