@@ -1,0 +1,15 @@
+{
+  "app": {
+    "windows": [
+      {
+        "title": "Altitude",
+        "decorations": false,
+        "dragDropEnabled": false,
+        "width": 1280,
+        "height": 820,
+        "minWidth": 375,
+        "minHeight": 600
+      }
+    ]
+  }
+}

@@ -76,6 +76,68 @@ textarea::placeholder {
   display: flex;
   min-height: 100vh;
 }
+.linux-window {
+  --title-bar-height: 32px;
+  --title-bar-controls-width: 120px;
+  --workspace-header-height: 54px;
+  --window-content-inset: var(--title-bar-height);
+  --window-overlay-inset: var(--title-bar-height);
+}
+.linux-window body {
+  padding-top: var(--window-content-inset);
+}
+.linux-title-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 101;
+  display: flex;
+  height: var(--title-bar-height);
+  background: var(--surface);
+}
+.linux-title-bar-drag {
+  flex: 1;
+}
+.linux-window-controls {
+  display: flex;
+}
+.linux-window-controls button {
+  width: calc(var(--title-bar-controls-width) / 3);
+}
+.linux-window-controls button:focus-visible {
+  outline-offset: -3px;
+}
+.linux-window-controls button:last-child:hover {
+  background: #c42b1c;
+  color: white;
+}
+.linux-window :is(.sidebar, .topbar, .mobile-sidebar-backdrop) {
+  top: var(--window-content-inset);
+}
+.linux-window :is(.workspace-welcome, .modal-backdrop, .detail-backdrop) {
+  top: var(--window-overlay-inset);
+}
+.linux-window :is(.app, .auth-screen, .settings-screen) {
+  min-height: calc(100dvh - var(--window-content-inset));
+}
+.linux-window .loading {
+  height: calc(100dvh - var(--window-content-inset));
+}
+.linux-window:has(.app .topbar) {
+  --window-content-inset: 0px;
+  --window-overlay-inset: var(--workspace-header-height);
+}
+.linux-window:has(.app .topbar) .linux-title-bar {
+  top: calc((var(--workspace-header-height) - var(--title-bar-height)) / 2);
+  left: auto;
+  background: transparent;
+}
+.linux-window:has(.app .topbar) .linux-title-bar-drag {
+  display: none;
+}
+.linux-window .app .topbar {
+  height: var(--workspace-header-height);
+  padding-right: calc(var(--title-bar-controls-width) + 8px);
+}
 .mac-window .window-drag-region {
   position: fixed;
   inset: 0 0 auto;
@@ -801,6 +863,10 @@ main {
   }
 }
 @media (max-width: 760px) {
+  .linux-window {
+    --title-bar-controls-width: 96px;
+    --workspace-header-height: 53px;
+  }
   .mobile-sidebar-backdrop {
     position: fixed;
     inset: 0;
@@ -2158,7 +2224,7 @@ main {
 }
 .settings-sidebar {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset: var(--title-bar-height, 0px) auto 0 0;
   width: var(--sidebar-width, 225px);
   display: flex;
   flex-direction: column;
@@ -2209,7 +2275,7 @@ main {
 .settings-list-name p, .settings-account p { overflow-wrap: anywhere; }
 @media (max-width: 760px) {
   .settings-screen { display: block; }
-  .settings-sidebar { position: relative; width: 100%; padding: 16px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .settings-sidebar { position: relative; inset: auto; width: 100%; padding: 16px; border-right: 0; border-bottom: 1px solid var(--border); }
   .settings-identity { padding: 16px 0; }
   .settings-sidebar nav { display: flex; flex-wrap: wrap; gap: 4px; }
   .settings-nav { width: auto; }
