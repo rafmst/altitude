@@ -1,0 +1,55 @@
+name: macOS builds
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build macOS universal
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend/src-tauri -> target
+          key: macos-universal
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Build macOS app
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+        run: npm run tauri build -- --ci --target universal-apple-darwin --bundles app -- --locked
+      - name: Archive macOS app
+        run: |
+          mkdir -p ../artifacts
+          ditto -c -k --sequesterRsrc --keepParent \
+            src-tauri/target/universal-apple-darwin/release/bundle/macos/Altitude.app \
+            ../artifacts/Altitude-macos-universal.app.zip
+      - name: Upload macOS app
+        uses: actions/upload-artifact@v4
+        with:
+          name: Altitude-macos-universal-${{ github.sha }}
+          path: artifacts/Altitude-macos-universal.app.zip
+          if-no-files-found: error
+          retention-days: 14

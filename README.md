@@ -147,6 +147,16 @@ For web/desktop releases, update `frontend/package.json` (and its lockfile), `fr
 
 For Android releases, update `ALTITUDE_VERSION_NAME` and increment `ALTITUDE_VERSION_CODE` in `mobile/android/gradle.properties`. These can also be overridden with Gradle `-P` flags for a release build. The About screen reads the packaged version and build number from `BuildConfig`.
 
+### Continuous app builds
+
+Every push to `main` runs the macOS, Linux, and Android GitHub Actions workflows. All three also support manual runs from the Actions tab. Each run uploads a commit-labelled artifact, retained for 14 days:
+
+- **macOS builds:** `Altitude-macos-universal.app.zip`, containing an app for Apple Silicon and Intel Macs. It is ad-hoc signed and unnotarized; macOS may require explicit approval to open it.
+- **Linux builds:** an x86_64 `.AppImage`, built on Ubuntu 22.04. Make the downloaded file executable (`chmod +x *.AppImage`) before running it.
+- **Android builds:** `app-debug.apk`, an installable debug build of the standalone Kotlin client. It uses the runner’s debug signing key, so installing a later CI build may require uninstalling the previous one (which clears local app settings). For updates signed with a persistent key, use the documented alpha build process.
+
+Download artifacts from the completed workflow run in GitHub Actions. These builds require no repository secrets and do not publish releases. Choose your server URL on first launch.
+
 ## Native Android
 
 With a USB-debugging-enabled Android phone connected, run `./mobile/android/android-usb` from the repository root to start the backend, build, install, and open the app. Requires Docker running, JDK 17, and the Android SDK.
