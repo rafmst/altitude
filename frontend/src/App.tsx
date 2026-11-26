@@ -1280,7 +1280,11 @@ export default function App() {
       <main inert={mode === "welcome" || !!modal || !!task}>
         {data.lists.length > 0 ? (
           <header
-            data-tauri-drag-region
+            data-tauri-drag-region={
+              document.documentElement.classList.contains("linux-window")
+                ? undefined
+                : true
+            }
             className={"topbar" + (headerScrolled ? " topbar-scrolled" : "")}
           >
             <div className="header-title">
