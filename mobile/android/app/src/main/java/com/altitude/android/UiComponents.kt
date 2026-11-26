@@ -132,10 +132,16 @@ private fun WorkspaceAvatar(workspace: NamedItem) {
 }
 
 @Composable
-fun WorkspaceSelector(workspaces: List<NamedItem>, selected: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
+fun WorkspaceSelector(
+    workspaces: List<NamedItem>,
+    selected: Int,
+    enabled: Boolean,
+    onSelect: (Int) -> Unit,
+    onCreate: () -> Unit,
+) {
     var expanded by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = { expanded = true }, enabled = enabled && workspaces.isNotEmpty(),
+        OutlinedButton(onClick = { expanded = true }, enabled = enabled,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = SidebarControlShape,
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
@@ -151,6 +157,15 @@ fun WorkspaceSelector(workspaces: List<NamedItem>, selected: Int, enabled: Boole
                     trailingIcon = { if (index == selected) Icon(Icons.Default.Check, "Selected", Modifier.size(18.dp)) },
                     onClick = { expanded = false; onSelect(index) })
             }
+            if (workspaces.isNotEmpty()) HorizontalDivider(color = Border)
+            DropdownMenuItem(
+                text = { Text("New workspace") },
+                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    onCreate()
+                },
+            )
         }
     }
 }

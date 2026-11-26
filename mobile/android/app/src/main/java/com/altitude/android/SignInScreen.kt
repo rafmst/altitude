@@ -107,7 +107,7 @@ private fun PasswordEye(visible: Boolean, color: Color) {
 }
 
 @Composable
-private fun DesktopSubmitArrow() {
+internal fun DesktopSubmitArrow() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(15.dp)) {
         val line = 1.5.dp.toPx()

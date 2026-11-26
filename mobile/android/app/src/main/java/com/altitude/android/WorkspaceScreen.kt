@@ -1,6 +1,7 @@
 package com.altitude.android
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -150,7 +151,10 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                             Box(Modifier.fillParentMaxSize()) {
                                 EmptyWorkspace(if (model.workspaceId == null) "Make space for your ideas" else "Your workspace, your way",
                                     if (model.workspaceId == null) "Start with a workspace for your lists and tasks." else "Create a list to bring your tasks together.",
-                                    if (model.workspaceId == null) "Create workspace" else "Create list", !model.busy) { model.dismissError(); naming = if (model.workspaceId == null) "workspace" else "list" }
+                                    if (model.workspaceId == null) null else "Create list", !model.busy) {
+                                    model.dismissError()
+                                    naming = "list"
+                                }
                             }
                         }
                     } else if (visible.isEmpty()) {
@@ -182,7 +186,10 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
             }
         }
         }
-    naming?.let { kind -> NameDialog(model, kind, { naming = null }) }
+    when (naming) {
+        "workspace" -> NewWorkspaceDialog(model) { naming = null }
+        "list" -> NewListDialog(model) { naming = null }
+    }
     if (editing) key(selected?.id) {
         if (selected == null) NewTaskDialog(model) { editing = false }
         else TaskEditor(model, selected, openTask = { selected = it }) { editing = false }
@@ -275,9 +282,13 @@ private fun ListsPage(model: WorkspaceViewModel, favorites: List<NamedItem>, mod
         model.error?.let { ErrorBanner(it, model::dismissError) }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
-                WorkspaceSelector(model.workspaces, model.workspaces.indexOfFirst { it.id == model.workspaceId }, !model.busy) {
-                    model.selectWorkspace(model.workspaces[it].id)
-                }
+                WorkspaceSelector(
+                    workspaces = model.workspaces,
+                    selected = model.workspaces.indexOfFirst { it.id == model.workspaceId },
+                    enabled = !model.busy,
+                    onSelect = { model.selectWorkspace(model.workspaces[it].id) },
+                    onCreate = { name("workspace") },
+                )
                 Spacer(Modifier.height(16.dp))
             }
             if (favorites.isNotEmpty()) {
@@ -290,7 +301,13 @@ private fun ListsPage(model: WorkspaceViewModel, favorites: List<NamedItem>, mod
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Lists", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = SecondaryInk)
-                    SmallIconButton(Icons.Default.Add, "Create list", !model.busy && model.workspaceId != null) { name("list") }
+                    val canCreateList = !model.busy && model.workspaceId != null
+                    IconButton(onClick = { name("list") }, enabled = canCreateList) {
+                        NewListMark(
+                            color = if (canCreateList) SecondaryInk else MutedInk.copy(alpha = .45f),
+                            label = "Create list",
+                        )
+                    }
                 }
             }
             items(model.lists.filterNot { it.favorite }, key = { it.id }) { entry ->
@@ -298,9 +315,10 @@ private fun ListsPage(model: WorkspaceViewModel, favorites: List<NamedItem>, mod
             }
             item {
                 TextButton(onClick = { name("list") }, enabled = !model.busy && model.workspaceId != null) {
-                    Icon(Icons.Default.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("New list", color = MutedInk)
+                    NewListMark(color = MutedInk)
+                    Spacer(Modifier.width(8.dp))
+                    Text("New list", color = MutedInk)
                 }
-                TextButton(onClick = { name("workspace") }, enabled = !model.busy) { Text("Create workspace", color = MutedInk) }
             }
         }
 
@@ -376,17 +394,19 @@ private fun EmptyWorkspace(title: String, subtitle: String, action: String?, ena
         BrandMark(Modifier.size(48.dp)); Spacer(Modifier.height(22.dp))
         Text(title, style = MaterialTheme.typography.titleLarge)
         Text(subtitle, Modifier.padding(top = 8.dp, bottom = 22.dp), color = MutedInk, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        if (action != null) OutlinedButton(onClick = click, enabled = enabled) { Icon(Icons.Default.Add, null, Modifier.size(17.dp)); Text(action, Modifier.padding(start = 8.dp)) }
+        if (action != null) OutlinedButton(onClick = click, enabled = enabled) {
+            NewListMark(color = LocalContentColor.current)
+            Text(action, Modifier.padding(start = 8.dp))
+        }
     }
 }
 
 @Composable
-private fun NameDialog(model: WorkspaceViewModel, kind: String, close: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = { if (!model.busy) close() }, containerColor = Color.White, title = { Text("New $kind") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            model.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, enabled = !model.busy)
-        }
-    }, confirmButton = { TextButton(onClick = { if (kind == "workspace") model.createWorkspace(name, close) else model.createList(name, close) }, enabled = !model.busy && name.isNotBlank()) { Text("Create") } }, dismissButton = { TextButton(onClick = close, enabled = !model.busy) { Text("Cancel") } })
+private fun NewListMark(color: Color, label: String? = null) {
+    Box(
+        Modifier.size(16.dp).border(1.dp, color, RoundedCornerShape(4.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Default.Add, label, Modifier.size(12.dp), tint = color)
+    }
 }

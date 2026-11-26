@@ -15,6 +15,15 @@ import org.json.JSONObject
 data class NamedItem(val id: Int, val name: String, val color: String = "#9271df", val description: String = "", val favorite: Boolean = false, val icon: String = "orbit", val favoritePosition: Int = Int.MAX_VALUE)
 data class Task(val id: Int, val listId: Int, val title: String, val description: String, val status: String, val priority: String, val dueDate: String, val parentId: Int? = null)
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+private fun JSONObject.namedItem() = NamedItem(
+    id = getInt("id"),
+    name = getString("name"),
+    color = optString("color", "#9271df"),
+    description = optString("description"),
+    favorite = optBoolean("is_favorite"),
+    icon = optString("icon", "orbit"),
+    favoritePosition = optInt("favorite_position", Int.MAX_VALUE),
+)
 
 class WorkspaceViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("server", 0)
@@ -96,8 +105,8 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         userEmail = user?.optString("email").orEmpty()
         userAvatar = user?.takeUnless { it.isNull("avatar") }?.optString("avatar")?.takeIf { it.isNotBlank() }
         workspaceId = data.optJSONObject("workspace")?.getInt("id")
-        workspaces = data.getJSONArray("workspaces").objects().map { NamedItem(it.getInt("id"), it.getString("name"), it.optString("color", "#9271df"), it.optString("description"), it.optBoolean("is_favorite"), it.optString("icon", "orbit"), it.optInt("favorite_position", Int.MAX_VALUE)) }
-        lists = data.getJSONArray("lists").objects().map { NamedItem(it.getInt("id"), it.getString("name"), it.optString("color", "#9271df"), it.optString("description"), it.optBoolean("is_favorite"), it.optString("icon", "orbit"), it.optInt("favorite_position", Int.MAX_VALUE)) }
+        workspaces = data.getJSONArray("workspaces").objects().map { it.namedItem() }
+        lists = data.getJSONArray("lists").objects().map { it.namedItem() }
         if (lists.none { it.id == listId }) listId = lists.firstOrNull()?.id
         tasks = data.getJSONArray("tasks").objects().map {
             Task(it.getInt("id"), it.getInt("list_id"), it.getString("title"), it.optString("description"), it.getString("status"), it.getString("priority"), if (it.isNull("due_date")) "" else it.getString("due_date"), if (it.isNull("parent_id")) null else it.getInt("parent_id"))
@@ -109,13 +118,16 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
     fun selectWorkspace(id: Int) = run { load(id) }
     fun selectList(id: Int) { listId = id }
-    fun createWorkspace(name: String, done: () -> Unit) = run {
-        val created = api.request("/workspaces", "POST", JSONObject().put("name", name.trim()))
+    fun createWorkspace(name: String, color: String, done: () -> Unit) = run {
+        val created = api.request("/workspaces", "POST", JSONObject().put("name", name.trim()).put("color", color))
         load(created.getInt("id")); done()
     }
-    fun createList(name: String, done: () -> Unit) = run {
-        api.request(scope("/lists"), "POST", JSONObject().put("name", name.trim()))
-        load(); done()
+    fun createList(name: String, icon: String, color: String, done: () -> Unit) = run {
+        val body = JSONObject().put("name", name).put("icon", icon).put("color", color)
+        val created = api.request(scope("/lists"), "POST", body).namedItem()
+        lists = lists + created
+        if (listId == null) listId = created.id
+        done()
     }
     fun saveTask(task: Task?, title: String, description: String, status: String, priority: String, due: String, parent: Int, done: () -> Unit) = run {
         val body = JSONObject().put("list_id", parent).put("title", title.trim()).put("description", description)
