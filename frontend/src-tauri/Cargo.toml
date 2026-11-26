@@ -1,6 +1,6 @@
 [package]
 name = "altitude"
-version = "0.1.0"
+version = "0.1.1"
 description = "A personal space for lists and tasks"
 authors = ["Altitude contributors"]
 edition = "2021"
