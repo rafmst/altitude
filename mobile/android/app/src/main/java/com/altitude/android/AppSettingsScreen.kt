@@ -4,14 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -26,7 +23,7 @@ fun AppSettingsScreen(model: WorkspaceViewModel, onBack: () -> Unit) {
                 title = { Text(if (aboutOpen) "About the app" else "Settings") },
                 navigationIcon = {
                     IconButton(onClick = { back() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                        Icon(painterResource(R.drawable.gravity_arrow_left), "Back")
                     }
                 },
             )
@@ -48,12 +45,12 @@ fun AppSettingsScreen(model: WorkspaceViewModel, onBack: () -> Unit) {
                 TextButton(onClick = model::changeServer, enabled = !model.busy) { Text("Change server") }
                 HorizontalDivider(color = Border)
                 TextButton(onClick = { aboutOpen = true }) {
-                    Icon(Icons.Default.Info, null, Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.gravity_circle_info), null, Modifier.size(18.dp))
                     Text("About the app", Modifier.padding(start = 8.dp))
                 }
                 HorizontalDivider(color = Border)
                 TextButton(onClick = model::logout, enabled = !model.busy) {
-                    Icon(Icons.AutoMirrored.Filled.ExitToApp, null, Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.gravity_arrow_right_from_square), null, Modifier.size(18.dp))
                     Text("Sign out", Modifier.padding(start = 8.dp))
                 }
             }

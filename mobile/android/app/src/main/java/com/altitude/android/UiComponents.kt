@@ -1,5 +1,6 @@
 package com.altitude.android
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.drawBehind
@@ -13,9 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
@@ -37,8 +34,8 @@ fun BrandMark(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun SmallIconButton(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    IconButton(onClick, enabled = enabled) { Icon(icon, label, Modifier.size(20.dp), tint = if (enabled) SecondaryInk else MutedInk.copy(alpha = .45f)) }
+fun SmallIconButton(@DrawableRes icon: Int, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    IconButton(onClick, enabled = enabled) { Icon(painterResource(icon), label, Modifier.size(20.dp), tint = if (enabled) SecondaryInk else MutedInk.copy(alpha = .45f)) }
 }
 
 @Composable
@@ -71,7 +68,7 @@ fun StatusMark(status: String, completing: Boolean = false) {
         scaleX = scale; scaleY = scale
     }.background(if (done) Color(0xFF16ADA4) else if (progress) Color(0xFFFFF8F1) else Color.White, RoundedCornerShape(5.dp))
         .border(1.dp, if (done) Color(0xFF16ADA4) else if (progress) Color(0xFFF1C7A6) else Border, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
-        if (done || progress) Icon(if (done) Icons.Default.Check else Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(13.dp), tint = if (done) Color.White else ProgressInk)
+        if (done || progress) Icon(painterResource(if (done) R.drawable.gravity_check else R.drawable.gravity_arrow_right), null, Modifier.size(13.dp), tint = if (done) Color.White else ProgressInk)
     }
 }
 
@@ -87,7 +84,7 @@ fun ErrorBanner(message: String, dismiss: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.errorContainer) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(message, Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.bodySmall)
-            SmallIconButton(Icons.Default.Close, "Dismiss error", onClick = dismiss)
+            SmallIconButton(R.drawable.gravity_xmark, "Dismiss error", onClick = dismiss)
         }
     }
 }
@@ -99,7 +96,7 @@ fun Choice(label: String, options: List<String>, selected: Int, enabled: Boolean
         OutlinedButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth(), border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
             Text(label, color = MutedInk, modifier = Modifier.padding(end = 12.dp))
             Text(options.getOrNull(selected) ?: "Select", Modifier.weight(1f))
-            Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp))
+            Icon(painterResource(R.drawable.gravity_chevron_down), null, Modifier.size(18.dp))
         }
         DropdownMenu(expanded, { expanded = false }, containerColor = Color.White) {
             options.forEachIndexed { index, text -> DropdownMenuItem(text = { Text(text) }, onClick = { expanded = false; onSelect(index) }) }
@@ -148,19 +145,19 @@ fun WorkspaceSelector(
             workspaces.getOrNull(selected)?.let { WorkspaceAvatar(it); Spacer(Modifier.width(9.dp)) }
             Text(workspaces.getOrNull(selected)?.name ?: "Select workspace", Modifier.weight(1f), color = Ink,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            Icon(Icons.Default.KeyboardArrowDown, "Select workspace", Modifier.size(18.dp), tint = SecondaryInk)
+            Icon(painterResource(R.drawable.gravity_chevron_down), "Select workspace", Modifier.size(18.dp), tint = SecondaryInk)
         }
         DropdownMenu(expanded && enabled, { expanded = false }, containerColor = Color.White) {
             workspaces.forEachIndexed { index, workspace ->
                 DropdownMenuItem(text = { Text(workspace.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { WorkspaceAvatar(workspace) },
-                    trailingIcon = { if (index == selected) Icon(Icons.Default.Check, "Selected", Modifier.size(18.dp)) },
+                    trailingIcon = { if (index == selected) Icon(painterResource(R.drawable.gravity_check), "Selected", Modifier.size(18.dp)) },
                     onClick = { expanded = false; onSelect(index) })
             }
             if (workspaces.isNotEmpty()) HorizontalDivider(color = Border)
             DropdownMenuItem(
                 text = { Text("New workspace") },
-                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
+                leadingIcon = { Icon(painterResource(R.drawable.gravity_plus), contentDescription = null) },
                 onClick = {
                     expanded = false
                     onCreate()
