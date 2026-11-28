@@ -35,7 +35,7 @@ fun DueDatePopup(value: LocalDate?, accent: Color, dismiss: () -> Unit, select: 
     val firstDay = WeekFields.of(locale).firstDayOfWeek
     var month by remember { mutableStateOf((value ?: LocalDate.now()).withDayOfMonth(1)) }
     Popup(popupPositionProvider = position, onDismissRequest = dismiss, properties = PopupProperties(focusable = false)) {
-        Surface(shape = RoundedCornerShape(12.dp), color = Color.White, shadowElevation = 8.dp, border = BorderStroke(1.dp, Border)) {
+        Surface(shape = RoundedCornerShape(12.dp), color = AppSurface, shadowElevation = 8.dp, border = BorderStroke(1.dp, Border)) {
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                 Column(Modifier.width(300.dp).padding(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

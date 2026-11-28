@@ -42,6 +42,22 @@ private fun JSONObject.namedItem() = NamedItem(
 class WorkspaceViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("server", 0)
     private val listPreferences = application.getSharedPreferences("list_filters", 0)
+    private val appPreferences = application.getSharedPreferences("app_settings", 0)
+    var theme by mutableStateOf(AppTheme.entries.firstOrNull {
+        it.name == appPreferences.getString("theme", null)
+    } ?: AppTheme.LIGHT); private set
+    // Existing Android installs already display task references.
+    var showTaskIds by mutableStateOf(appPreferences.getBoolean("show_task_ids", true)); private set
+
+    fun selectTheme(value: AppTheme) {
+        theme = value
+        appPreferences.edit().putString("theme", value.name).apply()
+    }
+
+    fun setTaskIdsVisible(value: Boolean) {
+        showTaskIds = value
+        appPreferences.edit().putBoolean("show_task_ids", value).apply()
+    }
     var serverUrl by mutableStateOf(preferences.getString("url", null)); private set
     var editingServer by mutableStateOf(false); private set
     private val completionSound = CompletionSound(application)
@@ -107,6 +123,35 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         load()
     }
     fun logout() = run { try { api.logout() } finally { reset() } }
+
+    fun saveProfile(name: String, avatar: String?, done: () -> Unit) = run {
+        val saved = api.request("/account", "PATCH", JSONObject()
+            .put("name", name.trim())
+            .put("avatar", avatar ?: JSONObject.NULL))
+        applyProfile(saved)
+        done()
+    }
+
+    fun changePassword(current: String, password: String, confirmation: String, done: () -> Unit) = run {
+        api.request("/account/password", "POST", JSONObject()
+            .put("current_password", current)
+            .put("password", password)
+            .put("confirm_password", confirmation))
+        done()
+    }
+
+    fun updateWorkspace(id: Int, name: String, description: String, color: String, done: () -> Unit) = run {
+        val saved = api.request("/workspaces/$id", "PATCH", JSONObject()
+            .put("name", name.trim()).put("description", description.trim()).put("color", color)).namedItem()
+        workspaces = workspaces.map { if (it.id == id) saved else it }
+        done()
+    }
+
+    fun deleteWorkspace(id: Int, confirmation: String, done: () -> Unit) = run {
+        val data = api.request(scope("/workspaces/$id"), "DELETE", JSONObject().put("confirmation_name", confirmation))
+        applyWorkspace(data)
+        done()
+    }
     private fun reset() {
         userAvatar = null; userEmail = ""; userName = ""; signedIn = false; workspaceId = null; listId = null
         workspaces = emptyList(); lists = emptyList(); tasks = emptyList()
@@ -114,11 +159,17 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
     private fun scope(path: String) = path + (workspaceId?.let { "?workspace_id=$it" } ?: "")
     private suspend fun load(id: Int? = workspaceId) {
-        val data = api.request("/workspace" + (id?.let { "?workspace_id=$it" } ?: ""))
-        val user = data.optJSONObject("user")
+        applyWorkspace(api.request("/workspace" + (id?.let { "?workspace_id=$it" } ?: "")))
+    }
+
+    private fun applyProfile(user: JSONObject?) {
         userName = user?.optString("name").orEmpty()
         userEmail = user?.optString("email").orEmpty()
         userAvatar = user?.takeUnless { it.isNull("avatar") }?.optString("avatar")?.takeIf { it.isNotBlank() }
+    }
+
+    private fun applyWorkspace(data: JSONObject) {
+        applyProfile(data.optJSONObject("user"))
         workspaceId = data.optJSONObject("workspace")?.getInt("id")
         workspaces = data.getJSONArray("workspaces").objects().map { it.namedItem() }
         lists = data.getJSONArray("lists").objects().map { entry ->

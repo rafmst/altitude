@@ -47,6 +47,18 @@ fun StatusMark(status: String, completing: Boolean = false) {
     }
     val done = status == "Done"
     val progress = status == "In progress"
+    val fill = when {
+        done -> Color(0xFF16ADA4)
+        progress && IsDarkPalette -> Color(0xFF332B22)
+        progress -> Color(0xFFFFF8F1)
+        else -> AppSurface
+    }
+    val outline = when {
+        done -> fill
+        progress && IsDarkPalette -> Color(0xFF735B40)
+        progress -> Color(0xFFF1C7A6)
+        else -> Border
+    }
     Box(Modifier.size(19.dp).drawBehind {
         if (completing) {
             val progress = splash.value
@@ -66,8 +78,8 @@ fun StatusMark(status: String, completing: Boolean = false) {
     }.graphicsLayer {
         val scale = if (completing) 1f + .16f * sin(splash.value * PI).toFloat() else 1f
         scaleX = scale; scaleY = scale
-    }.background(if (done) Color(0xFF16ADA4) else if (progress) Color(0xFFFFF8F1) else Color.White, RoundedCornerShape(5.dp))
-        .border(1.dp, if (done) Color(0xFF16ADA4) else if (progress) Color(0xFFF1C7A6) else Border, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
+    }.background(fill, RoundedCornerShape(5.dp))
+        .border(1.dp, outline, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
         if (done || progress) Icon(painterResource(if (done) R.drawable.gravity_check else R.drawable.gravity_arrow_right), null, Modifier.size(13.dp), tint = if (done) Color.White else ProgressInk)
     }
 }
@@ -75,7 +87,11 @@ fun StatusMark(status: String, completing: Boolean = false) {
 @Composable
 fun StatusBadge(status: String) {
     val color = when (status) { "Done" -> DoneInk; "In progress" -> ProgressInk; else -> SecondaryInk }
-    val background = when (status) { "Done" -> Color(0xFFDEF3EF); "In progress" -> Color(0xFFFFF0E3); else -> Sidebar }
+    val background = when (status) {
+        "Done" -> if (IsDarkPalette) Color(0xFF203B36) else Color(0xFFDEF3EF)
+        "In progress" -> if (IsDarkPalette) Color(0xFF3B3025) else Color(0xFFFFF0E3)
+        else -> Sidebar
+    }
     Text(status, Modifier.background(background, RoundedCornerShape(4.dp)).padding(horizontal = 7.dp, vertical = 3.dp), color = color, style = MaterialTheme.typography.labelMedium)
 }
 
@@ -98,7 +114,7 @@ fun Choice(label: String, options: List<String>, selected: Int, enabled: Boolean
             Text(options.getOrNull(selected) ?: "Select", Modifier.weight(1f))
             Icon(painterResource(R.drawable.gravity_chevron_down), null, Modifier.size(18.dp))
         }
-        DropdownMenu(expanded, { expanded = false }, containerColor = Color.White) {
+        DropdownMenu(expanded, { expanded = false }, containerColor = AppSurface) {
             options.forEachIndexed { index, text -> DropdownMenuItem(text = { Text(text) }, onClick = { expanded = false; onSelect(index) }) }
         }
     }
@@ -122,8 +138,8 @@ val SidebarControlShape = RoundedCornerShape(12.dp)
 @Composable
 private fun WorkspaceAvatar(workspace: NamedItem) {
     val color = listColor(workspace.color)
-    Box(Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(lerp(Color.White, color, .18f)), contentAlignment = Alignment.Center) {
-        Text(workspace.name.take(1).uppercase(), color = lerp(Color(0xFF29241F), color, .45f),
+    Box(Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(lerp(AppSurface, color, .18f)), contentAlignment = Alignment.Center) {
+        Text(workspace.name.take(1).uppercase(), color = lerp(Ink, color, .45f),
             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -147,7 +163,7 @@ fun WorkspaceSelector(
                 maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
             Icon(painterResource(R.drawable.gravity_chevron_down), "Select workspace", Modifier.size(18.dp), tint = SecondaryInk)
         }
-        DropdownMenu(expanded && enabled, { expanded = false }, containerColor = Color.White) {
+        DropdownMenu(expanded && enabled, { expanded = false }, containerColor = AppSurface) {
             workspaces.forEachIndexed { index, workspace ->
                 DropdownMenuItem(text = { Text(workspace.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { WorkspaceAvatar(workspace) },

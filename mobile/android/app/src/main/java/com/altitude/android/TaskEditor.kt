@@ -8,7 +8,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -40,11 +39,11 @@ fun TaskEditor(model: WorkspaceViewModel, task: Task?, openTask: (Task) -> Unit,
     fun dismiss() { navigationTarget = null; if (!model.busy) { if (changed) discard = true else close() } }
     Dialog(onDismissRequest = { dismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, decorFitsSystemWindows = false)) {
         BackHandler { dismiss() }
-        Surface(Modifier.fillMaxSize(), color = Color.White) {
+        Surface(Modifier.fillMaxSize(), color = AppSurface) {
             Column(Modifier.safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     SmallIconButton(R.drawable.gravity_xmark, "Close task", !model.busy) { dismiss() }
-                    Text(task?.let { "Task ${taskReference(it, listTaskPrefixes(model.lists))}" } ?: "New task", Modifier.weight(1f), color = SecondaryInk, style = MaterialTheme.typography.bodyMedium)
+                    Text(when { task == null -> "New task"; model.showTaskIds -> "Task ${taskReference(task, listTaskPrefixes(model.lists))}"; else -> "Task" }, Modifier.weight(1f), color = SecondaryInk, style = MaterialTheme.typography.bodyMedium)
                     Button(onClick = { model.saveTask(task, title, description, status, priority, due, parent, close) }, enabled = !model.busy && title.isNotBlank() && validDate && subtaskTitle.isBlank(), modifier = Modifier.padding(end = 8.dp)) { Text(if (model.busy) "Saving…" else "Save") }
                 }
                 HorizontalDivider(color = Border)
@@ -72,7 +71,7 @@ fun TaskEditor(model: WorkspaceViewModel, task: Task?, openTask: (Task) -> Unit,
                         OutlinedTextField(due, { due = it }, label = { Text("Due date") }, placeholder = { Text("YYYY-MM-DD") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !model.busy, isError = !validDate, supportingText = { if (!validDate) Text("Use a valid date: YYYY-MM-DD") else Text("Optional") })
                     }
                     if (task != null && task.parentId == null) item {
-                        Surface(color = Color.White, shape = MaterialTheme.shapes.medium, border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
+                        Surface(color = AppSurface, shape = MaterialTheme.shapes.medium, border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
                             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                 Text("Subtasks", style = MaterialTheme.typography.labelLarge, color = SecondaryInk)
                                 subtasks.forEach { child ->
@@ -106,6 +105,6 @@ fun TaskEditor(model: WorkspaceViewModel, task: Task?, openTask: (Task) -> Unit,
                 }
             }
         }
-        if (discard) AlertDialog(onDismissRequest = { discard = false }, containerColor = Color.White, title = { Text("Discard changes?") }, text = { Text("Your unsaved changes will be lost.") }, confirmButton = { TextButton(onClick = { navigationTarget?.let(openTask) ?: close() }) { Text("Discard") } }, dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep editing") } })
+        if (discard) AlertDialog(onDismissRequest = { discard = false }, containerColor = AppSurface, title = { Text("Discard changes?") }, text = { Text("Your unsaved changes will be lost.") }, confirmButton = { TextButton(onClick = { navigationTarget?.let(openTask) ?: close() }) { Text("Discard") } }, dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep editing") } })
     }
 }
