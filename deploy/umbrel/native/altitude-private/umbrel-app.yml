@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: productivity
 name: Altitude
-version: 0.1.1
+version: 0.1.2
 tagline: A calm home for your lists and tasks
 description: >-
   A personal task manager with lists, boards, priorities, due dates, and workspaces.
