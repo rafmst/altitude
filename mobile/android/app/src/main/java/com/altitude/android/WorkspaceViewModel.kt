@@ -27,6 +27,7 @@ enum class ListStatusFilter(val label: String, val serverValue: String) {
 }
 
 data class NamedItem(val id: Int, val name: String, val color: String = "#9271df", val description: String = "", val favorite: Boolean = false, val icon: String = "orbit", val favoritePosition: Int = Int.MAX_VALUE, val statusFilter: ListStatusFilter = ListStatusFilter.ALL)
+data class ShortcutList(val list: NamedItem, val workspaceId: Int, val workspaceName: String)
 data class Task(val id: Int, val listId: Int, val title: String, val description: String, val status: String, val priority: String, val dueDate: String, val parentId: Int? = null)
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 private fun JSONObject.namedItem() = NamedItem(
@@ -38,6 +39,7 @@ private fun JSONObject.namedItem() = NamedItem(
     icon = optString("icon", "orbit"),
     favoritePosition = optInt("favorite_position", Int.MAX_VALUE),
 )
+private fun JSONObject.shortcutList() = ShortcutList(namedItem(), getInt("workspace_id"), getString("workspace_name"))
 
 class WorkspaceViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("server", 0)
@@ -89,6 +91,8 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     var error by mutableStateOf<String?>(null); private set
     var workspaces by mutableStateOf(emptyList<NamedItem>()); private set
     var lists by mutableStateOf(emptyList<NamedItem>()); private set
+    var listShortcuts by mutableStateOf(emptyList<ShortcutList>()); private set
+    var shortcutChoices by mutableStateOf<List<ShortcutList>?>(null); private set
     var tasks by mutableStateOf(emptyList<Task>()); private set
     var workspaceId by mutableStateOf<Int?>(null); private set
     var listId by mutableStateOf<Int?>(null); private set
@@ -155,6 +159,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     private fun reset() {
         userAvatar = null; userEmail = ""; userName = ""; signedIn = false; workspaceId = null; listId = null
         workspaces = emptyList(); lists = emptyList(); tasks = emptyList()
+        listShortcuts = emptyList(); shortcutChoices = null
         api.clearSession()
     }
     private fun scope(path: String) = path + (workspaceId?.let { "?workspace_id=$it" } ?: "")
@@ -172,6 +177,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         applyProfile(data.optJSONObject("user"))
         workspaceId = data.optJSONObject("workspace")?.getInt("id")
         workspaces = data.getJSONArray("workspaces").objects().map { it.namedItem() }
+        listShortcuts = data.optJSONArray("list_shortcuts")?.objects().orEmpty().map { it.shortcutList() }
         lists = data.getJSONArray("lists").objects().map { entry ->
             val list = entry.namedItem()
             val statusFilter = when (entry.optString("status_filter")) {
@@ -196,6 +202,27 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
     fun selectWorkspace(id: Int) = run { load(id) }
     fun selectList(id: Int) { listId = id }
+
+    fun openShortcut(shortcut: ShortcutList, done: () -> Unit) = run(showProgress = shortcut.workspaceId != workspaceId) {
+        if (shortcut.workspaceId != workspaceId) load(shortcut.workspaceId)
+        check(lists.any { it.id == shortcut.list.id }) { "This list is no longer available." }
+        selectList(shortcut.list.id)
+        done()
+    }
+
+    fun loadShortcutChoices() = run {
+        val rows = api.request("/account/list-shortcuts").getJSONArray("lists").objects()
+        shortcutChoices = rows.map { it.shortcutList() }
+        listShortcuts = rows.filter { !it.isNull("shortcut_position") }
+            .sortedBy { it.getInt("shortcut_position") }.map { it.shortcutList() }
+    }
+
+    fun saveListShortcuts(ids: List<Int>, done: () -> Unit) = run {
+        val response = api.request("/account/list-shortcuts", "PATCH", JSONObject().put("list_ids", JSONArray(ids)))
+        listShortcuts = response.getJSONArray("list_shortcuts").objects().map { it.shortcutList() }
+        done()
+    }
+
     private fun listFilterKey(id: Int) = "${serverUrl ?: BuildConfig.API_URL}|$userEmail|$workspaceId|$id"
 
     fun setListStatusFilter(list: NamedItem, filter: ListStatusFilter) = run(showProgress = false) {

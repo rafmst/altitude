@@ -47,7 +47,7 @@ fun TaskEditor(model: WorkspaceViewModel, task: Task?, openTask: (Task) -> Unit,
                     Button(onClick = { model.saveTask(task, title, description, status, priority, due, parent, close) }, enabled = !model.busy && title.isNotBlank() && validDate && subtaskTitle.isBlank(), modifier = Modifier.padding(end = 8.dp)) { Text(if (model.busy) "Saving…" else "Save") }
                 }
                 HorizontalDivider(color = Border)
-                if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent)
+                if (model.busy) LoadingBar()
                 model.error?.let { ErrorBanner(it, model::dismissError) }
                 LazyColumn(contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     if (parentTask != null) item {

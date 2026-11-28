@@ -52,7 +52,11 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
     val statusFilter = list?.statusFilter ?: ListStatusFilter.ALL
     val accent = listColor(list?.color ?: "#9271df")
     val favorites = model.lists.filter { it.favorite }.sortedBy { it.favoritePosition }
-    val tabLists = (favorites + model.lists.filterNot { it.favorite }).take(3)
+    val tabLists = model.listShortcuts.ifEmpty {
+        val workspace = model.workspaces.firstOrNull { it.id == model.workspaceId }
+        if (workspace == null) emptyList() else (favorites + model.lists.filterNot { it.favorite }).take(3)
+            .map { ShortcutList(it, workspace.id, workspace.name) }
+    }
     var completedLimit by rememberSaveable(model.serverUrl, model.userEmail, model.workspaceId, model.listId, query, statusFilter) { mutableStateOf(24) }
     val matching = model.tasks.filter {
         it.listId == model.listId && (it.title.contains(query, true) || it.description.contains(query, true)) &&
@@ -93,7 +97,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                     WorkspaceTabs(tabLists, model.listId, listsOpen, !model.busy,
                         openSettings = { model.dismissError(); settingsOpen = true },
                         openLists = { listsOpen = true },
-                        select = { id -> model.selectList(id); listsOpen = false; query = "" })
+                        select = { shortcut -> model.openShortcut(shortcut) { listsOpen = false; query = "" } })
                 }
             },
         ) { contentPadding ->
@@ -218,8 +222,8 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WorkspaceTabs(lists: List<NamedItem>, selectedId: Int?, listsOpen: Boolean, enabled: Boolean,
-    openSettings: () -> Unit, openLists: () -> Unit, select: (Int) -> Unit) {
+private fun WorkspaceTabs(lists: List<ShortcutList>, selectedId: Int?, listsOpen: Boolean, enabled: Boolean,
+    openSettings: () -> Unit, openLists: () -> Unit, select: (ShortcutList) -> Unit) {
     Column {
         HorizontalDivider(color = Border)
         NavigationBar(containerColor = AppSurface, tonalElevation = 0.dp, windowInsets = WindowInsets(0)) {
@@ -232,7 +236,8 @@ private fun WorkspaceTabs(lists: List<NamedItem>, selectedId: Int?, listsOpen: B
                 colors = NavigationBarItemDefaults.colors(selectedIconColor = Ink, selectedTextColor = Ink,
                     unselectedIconColor = SecondaryInk, unselectedTextColor = SecondaryInk, indicatorColor = Sidebar),
             )
-            lists.forEach { favorite ->
+            lists.forEach { shortcut ->
+                val favorite = shortcut.list
                 key(favorite.id) {
                     val color = listColor(favorite.color)
                     val interactions = remember(favorite.id) { MutableInteractionSource() }
@@ -250,8 +255,11 @@ private fun WorkspaceTabs(lists: List<NamedItem>, selectedId: Int?, listsOpen: B
                     NavigationBarItem(
                         selected = active,
                         interactionSource = interactions,
-                        onClick = { select(favorite.id) },
+                        onClick = { select(shortcut) },
                         enabled = enabled,
+                        modifier = Modifier.semantics {
+                            contentDescription = "${favorite.name}, ${shortcut.workspaceName}"
+                        },
                         icon = {
                             Box(Modifier.size(22.dp).drawBehind {
                                 val width = 64.dp.toPx()
@@ -274,7 +282,7 @@ private fun WorkspaceTabs(lists: List<NamedItem>, selectedId: Int?, listsOpen: B
                 }
             }
             NavigationBarItem(
-                selected = listsOpen || lists.none { it.id == selectedId },
+                selected = listsOpen || lists.none { it.list.id == selectedId },
                 onClick = openLists,
                 icon = { Icon(painterResource(R.drawable.gravity_layout_list), null, Modifier.size(22.dp)) },
                 label = { Text("Lists", maxLines = 1) },

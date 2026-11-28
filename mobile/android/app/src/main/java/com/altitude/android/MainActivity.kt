@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.safeDrawingPadding().imePadding()) {
-                        if (model.showLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent)
+                        if (model.showLoading) LoadingBar()
                         model.error?.let { ErrorBanner(it, model::dismissError) }
                         if (model.serverUrl == null || model.editingServer) ServerConnectionScreen(model)
                         else if (model.signedIn) WorkspaceScreen(model) else SignInScreen(model)
