@@ -125,7 +125,7 @@ fun NewListDialog(model: WorkspaceViewModel, close: () -> Unit) {
                             Box(
                                 Modifier.weight(1f).height(40.dp)
                                     .clip(controlShape)
-                                    .background(if (selected) accent.copy(alpha = .11f) else Color.White)
+                                    .background(if (selected) accent.copy(alpha = .11f) else AppSurface)
                                     .border(1.dp, if (selected) accent.copy(alpha = .5f) else Border, controlShape)
                                     .selectable(selected, enabled = enabled, role = Role.RadioButton) { icon = id }
                                     .semantics { contentDescription = label },
@@ -164,7 +164,7 @@ fun NewWorkspaceDialog(model: WorkspaceViewModel, close: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CreationColorPicker(color: String, enabled: Boolean, onSelect: (String) -> Unit) {
+internal fun CreationColorPicker(color: String, enabled: Boolean, onSelect: (String) -> Unit) {
     val labelStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp)
     Spacer(Modifier.height(16.dp))
     Text("Color", style = labelStyle, color = SecondaryInk)
@@ -227,7 +227,7 @@ private fun CreateItemDialog(
             Surface(
                 Modifier.widthIn(max = 400.dp).fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                color = Color.White,
+                color = AppSurface,
                 border = BorderStroke(1.dp, Border),
                 shadowElevation = 12.dp,
             ) {

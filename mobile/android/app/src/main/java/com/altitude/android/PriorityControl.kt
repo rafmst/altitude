@@ -11,11 +11,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 
-fun priorityColor(priority: String): Color = when (priority) {
-    "High" -> Color(0xFFDC454F)
-    "Medium" -> Color(0xFFBD8A18)
-    "Low" -> Color(0xFF438AC9)
-    else -> Color(0xFFAAA9A7)
+@Composable
+private fun priorityColor(priority: String): Color = when (priority) {
+    "High" -> if (IsDarkPalette) Color(0xFFFF939B) else Color(0xFFDC454F)
+    "Medium" -> if (IsDarkPalette) Color(0xFFE2B85E) else Color(0xFFBD8A18)
+    "Low" -> if (IsDarkPalette) Color(0xFF91C7F4) else Color(0xFF438AC9)
+    else -> MutedInk
 }
 
 @Composable
@@ -37,7 +38,7 @@ fun PriorityControl(priority: String, enabled: Boolean, compact: Boolean = false
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)) {
             PriorityLabel(priority, if (compact) "Priority" else "None")
         }
-        DropdownMenu(expanded, { expanded = false }, containerColor = Color.White,
+        DropdownMenu(expanded, { expanded = false }, containerColor = AppSurface,
             properties = PopupProperties(focusable = false)) {
             listOf("None", "Low", "Medium", "High").forEach { value ->
                 DropdownMenuItem(text = { PriorityLabel(value) }, onClick = { expanded = false; onSelect(value) })

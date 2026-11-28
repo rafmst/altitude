@@ -27,7 +27,7 @@ fun SignInScreen(model: WorkspaceViewModel) {
     // Credentials remain in memory, excluded from saved instance state.
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
-    Surface(color = Color.White, modifier = Modifier.fillMaxSize()) {
+    Surface(color = AppSurface, modifier = Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             LazyColumn(Modifier.widthIn(max = 440.dp).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 32.dp), verticalArrangement = Arrangement.Center) {
                 item {
@@ -66,7 +66,7 @@ fun SignInScreen(model: WorkspaceViewModel) {
 }
 
 @Composable
-private fun AuthField(label: String, value: String, change: (String) -> Unit, enabled: Boolean, secret: Boolean = false, keyboardType: KeyboardType = KeyboardType.Text) {
+internal fun AuthField(label: String, value: String, change: (String) -> Unit, enabled: Boolean, secret: Boolean = false, keyboardType: KeyboardType = KeyboardType.Text) {
     var visible by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)

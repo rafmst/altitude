@@ -15,7 +15,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.Color
 import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.ui.platform.LocalView
@@ -32,7 +31,7 @@ import androidx.compose.ui.window.PopupProperties
 @Composable
 fun NewTaskDialog(model: WorkspaceViewModel, close: () -> Unit) {
     val listId = remember { model.listId } ?: return
-    val accent = Color.Black
+    val accent = MaterialTheme.colorScheme.primary
     var title by remember { mutableStateOf("") }
     var priority by remember { mutableStateOf("None") }
     var due by remember { mutableStateOf<java.time.LocalDate?>(null) }
@@ -68,7 +67,7 @@ fun NewTaskDialog(model: WorkspaceViewModel, close: () -> Unit) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
-            color = Color.White,
+            color = AppSurface,
         ) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
             BasicTextField(
@@ -106,7 +105,7 @@ fun NewTaskDialog(model: WorkspaceViewModel, close: () -> Unit) {
                     onClick = { save() },
                     enabled = !model.busy && title.isNotBlank(),
                     shape = RoundedCornerShape(6.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = MaterialTheme.colorScheme.onPrimary),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     modifier = Modifier.height(36.dp).semantics { contentDescription = "Save task" },
                 ) {
@@ -125,7 +124,7 @@ fun NewTaskDialog(model: WorkspaceViewModel, close: () -> Unit) {
         }
         if (discard) AlertDialog(
             onDismissRequest = { discard = false },
-            containerColor = Color.White,
+            containerColor = AppSurface,
             title = { Text("Discard task?") },
             text = { Text("Your unsaved task title will be lost.") },
             confirmButton = { TextButton(onClick = close) { Text("Discard") } },

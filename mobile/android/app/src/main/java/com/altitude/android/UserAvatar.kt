@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,7 +29,7 @@ import java.util.Locale
 
 /** Match desktop: saved account photo, Gravatar when absent, then initials. */
 @Composable
-fun UserAvatar(name: String, email: String, avatar: String?) {
+fun UserAvatar(name: String, email: String, avatar: String?, size: Dp = 34.dp) {
     val image by produceState<ImageBitmap?>(null, avatar, email) {
         value = null
         value = withContext(Dispatchers.IO) {
@@ -36,9 +37,9 @@ fun UserAvatar(name: String, email: String, avatar: String?) {
         }
     }
     val photo = image
-    Box(Modifier.size(34.dp).clip(CircleShape).background(Border), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(CircleShape).background(Border), contentAlignment = Alignment.Center) {
         if (photo != null) {
-            Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(34.dp))
+            Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
         } else {
             Text(name.trim().take(1).uppercase().ifEmpty { "A" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
         }
