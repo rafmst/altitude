@@ -1,6 +1,21 @@
+export type TaskSort =
+  | "custom"
+  | "oldest"
+  | "newest"
+  | "az"
+  | "za"
+  | "status"
+  | "priority"
+  | "due_date";
+export type ListViewSettings = {
+  view_mode: "list" | "board";
+  status_filter: "all" | "open" | "done";
+  task_sort: TaskSort;
+  sort_descending: boolean;
+};
 export type Status = "Backlog" | "In progress" | "Done";
 export type Priority = "None" | "Low" | "Medium" | "High";
-export type TaskList = {
+export type TaskList = Partial<ListViewSettings> & {
   position?: number;
   favorite_position?: number;
   id: number;

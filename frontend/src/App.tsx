@@ -4,7 +4,6 @@ import {
   moveItem,
   paginateCompletedTasks,
   completedTaskBatchSize,
-  type TaskSort,
 } from "./lib/taskOrder";
 import { parseDate } from "./lib/calendar";
 import { useDragOrder } from "./hooks/useDragOrder";
@@ -60,7 +59,14 @@ import {
 } from "./components/atoms/AppIcons";
 import * as api from "./api";
 import { AuthScreen } from "./components/organisms/AuthScreen";
-import type { Workspace, WorkspaceInfo, Task, TaskList } from "./types";
+import type {
+  Workspace,
+  WorkspaceInfo,
+  Task,
+  TaskList,
+  TaskSort,
+  ListViewSettings,
+} from "./types";
 import { statuses } from "./types";
 import { TaskRow } from "./components/molecules/TaskRow";
 import { TaskDetail } from "./components/organisms/TaskDetail";
@@ -115,20 +121,19 @@ export default function App() {
   const contextSequence = useRef(0);
   const [editRequest, setEditRequest] = useState({ id: 0, sequence: 0 });
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
-  const [listViews, setListViews] = useState<Record<string, "list" | "board">>({});
+  const list = data.lists.find((item) => item.id === listId);
   const viewKey = `${data.user?.id ?? "none"}:${data.workspace?.id ?? "none"}:${listId}`;
-  const view = listViews[viewKey] ?? "list";
-  function setView(next: "list" | "board") {
-    setListViews((current) => ({ ...current, [viewKey]: next }));
-  }
+  const view = list?.view_mode ?? "list";
+  const filter = list?.status_filter ?? "all";
+  const sort = list?.task_sort ?? "custom";
+  const sortDescending = list?.sort_descending ?? false;
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("all");
-  const [sort, setSort] = useState<TaskSort>("custom");
-  const [sortDescending, setSortDescending] = useState(false);
+  const [savingListSettings, setSavingListSettings] = useState(false);
+  const listSettingsPending = useRef(false);
   const [completedLimit, setCompletedLimit] = useState(completedTaskBatchSize);
   useEffect(() => {
     setCompletedLimit(completedTaskBatchSize);
-  }, [viewKey, mode, search, filter, sort, sortDescending]);
+  }, [viewKey, mode, view, search, filter, sort, sortDescending]);
   const [reordering, setReordering] = useState(false);
   const reorderPending = useRef(false);
   const taskDrag = useDragOrder(
@@ -137,15 +142,46 @@ export default function App() {
       const status = statuses.find((value) => value === target.status);
       void reorderTasks(id, target.id, after, status);
     },
-    reordering,
+    reordering || savingListSettings,
   );
-  function chooseSort(value: TaskSort) {
-    setSort(value);
-    setSortDescending(false);
+  async function saveListSettings(settings: Partial<ListViewSettings>) {
+    if (!list || mode !== "account" || listSettingsPending.current || reorderPending.current)
+      return;
+    const workspace = data.workspace?.id;
+    const user = data.user?.id;
+    listSettingsPending.current = true;
+    setSavingListSettings(true);
+    try {
+      await api.request(`/lists/${list.id}`, "PATCH", settings);
+      setData((current) =>
+        current.workspace?.id === workspace && current.user?.id === user
+          ? {
+              ...current,
+              lists: current.lists.map((item) =>
+                item.id === list.id ? { ...item, ...settings } : item,
+              ),
+            }
+          : current,
+      );
+    } catch (error) {
+      fail(error);
+    } finally {
+      listSettingsPending.current = false;
+      setSavingListSettings(false);
+    }
+  }
+  function setFilter(status_filter: ListViewSettings["status_filter"]) {
+    void saveListSettings({ status_filter });
+  }
+  function setView(view_mode: ListViewSettings["view_mode"]) {
+    void saveListSettings({ view_mode });
+  }
+  function chooseSort(task_sort: TaskSort) {
+    void saveListSettings({ task_sort, sort_descending: false });
   }
   function sortHeader(value: TaskSort) {
     if (sort === value && sortDescending) chooseSort("custom");
-    else if (sort === value) setSortDescending(true);
+    else if (sort === value) void saveListSettings({ task_sort: value, sort_descending: true });
     else chooseSort(value);
   }
   const [task, setTask] = useState<Task | null>(null);
@@ -458,7 +494,6 @@ export default function App() {
     },
   ]);
   const listPrefixes = listTaskPrefixes(data.lists);
-  const list = data.lists.find((l) => l.id === listId);
   const matchingTasks = data.tasks
     .filter(
       (t) =>
@@ -599,7 +634,7 @@ export default function App() {
     after = false,
     status?: Task["status"],
   ) {
-    if (reorderPending.current || id === target) return;
+    if (reorderPending.current || listSettingsPending.current || id === target) return;
     const source = data.tasks.find(
       (item) => item.id === id && item.list_id === listId,
     );
@@ -641,6 +676,11 @@ export default function App() {
         current.workspace?.id === workspace && current.user?.id === user
           ? {
               ...current,
+              lists: current.lists.map((item) =>
+                item.id === listId
+                  ? { ...item, task_sort: "custom", sort_descending: false }
+                  : item,
+              ),
               tasks: current.tasks.map((item) =>
                 positions.has(item.id)
                   ? {
@@ -653,7 +693,6 @@ export default function App() {
             }
           : current,
       );
-      chooseSort("custom");
     } catch (error) {
       fail(error);
     } finally {
@@ -829,29 +868,35 @@ export default function App() {
     const f = new FormData(event.currentTarget);
     try {
       if (modal === "list") {
-        let p: TaskList = {
-          id: editTaskList
-            ? listId
-            : Math.max(0, ...data.lists.map((p) => p.id)) + 1,
-          is_favorite: editTaskList ? list?.is_favorite || false : false,
+        const fields = {
           name: normalizeListName(String(f.get("name"))),
           description: String(f.get("description") ?? ""),
           color: String(f.get("color")),
           icon: String(f.get("icon")),
         };
-        if (!p.name)
+        if (!fields.name)
           throw new Error(
             "Enter a list name with at least one letter or number.",
           );
-        p = await api.request<TaskList>(
+        const p = await api.request<TaskList>(
           "/lists" + (editTaskList ? "/" + listId : ""),
           editTaskList ? "PATCH" : "POST",
-          p,
+          fields,
         );
         setData((d) => ({
           ...d,
           lists: editTaskList
-            ? d.lists.map((v) => (v.id === p.id ? p : v))
+            ? d.lists.map((v) =>
+                v.id === p.id
+                  ? {
+                      ...v,
+                      name: p.name,
+                      description: p.description,
+                      color: p.color,
+                      icon: p.icon,
+                    }
+                  : v,
+              )
             : [...d.lists, p],
         }));
         navigate(p.id);
@@ -868,7 +913,6 @@ export default function App() {
     setData(workspace);
     setListId(workspace.lists[0]?.id || 0);
     setSearch("");
-    setFilter("all");
     setError("");
     setMode(workspace.workspace ? "account" : "setup");
   }
@@ -882,7 +926,6 @@ export default function App() {
       setDraftTask(null);
       setModal(null);
       setSearch("");
-      setFilter("all");
       setError("");
       setMode("account");
       return true;
@@ -970,7 +1013,6 @@ export default function App() {
             setModal(null);
             setSettings(null);
             setSearch("");
-            setFilter("all");
             setError("");
             setMode(next.workspace ? "account" : "setup");
           }}
@@ -1006,7 +1048,6 @@ export default function App() {
           setTask(null);
           setDraftTask(null);
           setSearch("");
-          setFilter("all");
           setError("");
           setWorkspaceEditor(null);
           setWelcomeSound(sound);
@@ -1348,18 +1389,21 @@ export default function App() {
                 items={[
                   {
                     id: "all",
+                    disabled: savingListSettings || reordering,
                     label: "All tasks",
                     checked: filter === "all",
                     onSelect: () => setFilter("all"),
                   },
                   {
                     id: "open",
+                    disabled: savingListSettings || reordering,
                     label: "Open tasks",
                     checked: filter === "open",
                     onSelect: () => setFilter("open"),
                   },
                   {
                     id: "done",
+                    disabled: savingListSettings || reordering,
                     label: "Completed",
                     checked: filter === "done",
                     onSelect: () => setFilter("done"),
@@ -1382,6 +1426,7 @@ export default function App() {
                   },
                   ...(view === "list" ? [{
                     id: "completed",
+                    disabled: savingListSettings || reordering,
                     label: "Show completed tasks",
                     icon: <CircleCheck size={16} />,
                     kind: "checkbox" as const,
@@ -1392,6 +1437,7 @@ export default function App() {
                   }] : []),
                   {
                     id: "custom",
+                    disabled: savingListSettings || reordering,
                     label: "Custom sort",
                     icon: <Menu size={16} />,
                     separatorBefore: true,
@@ -1402,6 +1448,7 @@ export default function App() {
                   },
                   {
                     id: "newest",
+                    disabled: savingListSettings || reordering,
                     label: "Most recent first",
                     icon: <NewestFirst size={16} />,
                     checked: sort === "newest",
@@ -1410,6 +1457,7 @@ export default function App() {
                   },
                   {
                     id: "oldest",
+                    disabled: savingListSettings || reordering,
                     label: "Oldest first",
                     icon: <OldestFirst size={16} />,
                     checked: sort === "oldest",
@@ -1418,6 +1466,7 @@ export default function App() {
                   },
                   {
                     id: "az",
+                    disabled: savingListSettings || reordering,
                     label: "By name A–Z",
                     icon: <SortAZ size={16} />,
                     checked:
@@ -1428,6 +1477,7 @@ export default function App() {
                   },
                   {
                     id: "za",
+                    disabled: savingListSettings || reordering,
                     label: "By name Z–A",
                     icon: <SortZA size={16} />,
                     checked:
@@ -1452,6 +1502,7 @@ export default function App() {
                 items={[
                   {
                     id: "list",
+                    disabled: savingListSettings || reordering,
                     label: "List",
                     icon: <LayoutList size={24} />,
                     checked: view === "list",
@@ -1459,6 +1510,7 @@ export default function App() {
                   },
                   {
                     id: "board",
+                    disabled: savingListSettings || reordering,
                     label: "Kanban",
                     icon: <Columns3 size={24} />,
                     checked: view === "board",
@@ -1496,6 +1548,7 @@ export default function App() {
                   ).map(([value, label]) => (
                     <span key={value}>
                       <button
+                        disabled={savingListSettings || reordering}
                         onClick={() => sortHeader(value)}
                         title={`Sort by ${label.toLowerCase()}`}
                         aria-label={`${label}${sort === value ? (sortDescending ? ", descending" : ", ascending") : ""}`}

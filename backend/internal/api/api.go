@@ -272,7 +272,7 @@ func (q *request) snapshot(workspaces []object, workspace object) response {
 	if workspace != nil {
 		id = workspace["id"]
 	}
-	return response{object{"user": q.one("SELECT id,name,email,avatar FROM users WHERE id=?", q.user), "workspace": workspace, "workspaces": workspaces, "lists": q.rows("SELECT id,name,description,color,icon,is_favorite,position,favorite_position FROM lists WHERE user_id=? AND workspace_id=? ORDER BY position,id", q.user, id), "tasks": q.rows("SELECT t.* FROM tasks t JOIN lists l ON l.id=t.list_id WHERE l.user_id=? AND l.workspace_id=? ORDER BY t.position,t.id", q.user, id)}, 200}
+	return response{object{"user": q.one("SELECT id,name,email,avatar FROM users WHERE id=?", q.user), "workspace": workspace, "workspaces": workspaces, "lists": q.rows("SELECT id,name,description,color,icon,is_favorite,position,favorite_position,view_mode,status_filter,task_sort,sort_descending FROM lists WHERE user_id=? AND workspace_id=? ORDER BY position,id", q.user, id), "tasks": q.rows("SELECT t.* FROM tasks t JOIN lists l ON l.id=t.list_id WHERE l.user_id=? AND l.workspace_id=? ORDER BY t.position,t.id", q.user, id)}, 200}
 }
 func (q *request) dispatch(path string) response {
 	method := q.r.Method

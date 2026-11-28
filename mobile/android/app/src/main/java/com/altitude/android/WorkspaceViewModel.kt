@@ -12,7 +12,21 @@ import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class NamedItem(val id: Int, val name: String, val color: String = "#9271df", val description: String = "", val favorite: Boolean = false, val icon: String = "orbit", val favoritePosition: Int = Int.MAX_VALUE)
+enum class ListStatusFilter(val label: String, val serverValue: String) {
+    ALL("All statuses", "all"),
+    OPEN("Open tasks", "open"),
+    BACKLOG("Backlog", "open"),
+    IN_PROGRESS("In progress", "open"),
+    DONE("Done", "done");
+
+    fun matches(status: String) = when (this) {
+        ALL -> true
+        OPEN -> status != "Done"
+        BACKLOG, IN_PROGRESS, DONE -> status == label
+    }
+}
+
+data class NamedItem(val id: Int, val name: String, val color: String = "#9271df", val description: String = "", val favorite: Boolean = false, val icon: String = "orbit", val favoritePosition: Int = Int.MAX_VALUE, val statusFilter: ListStatusFilter = ListStatusFilter.ALL)
 data class Task(val id: Int, val listId: Int, val title: String, val description: String, val status: String, val priority: String, val dueDate: String, val parentId: Int? = null)
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 private fun JSONObject.namedItem() = NamedItem(
@@ -27,6 +41,7 @@ private fun JSONObject.namedItem() = NamedItem(
 
 class WorkspaceViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("server", 0)
+    private val listPreferences = application.getSharedPreferences("list_filters", 0)
     var serverUrl by mutableStateOf(preferences.getString("url", null)); private set
     var editingServer by mutableStateOf(false); private set
     private val completionSound = CompletionSound(application)
@@ -106,7 +121,19 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         userAvatar = user?.takeUnless { it.isNull("avatar") }?.optString("avatar")?.takeIf { it.isNotBlank() }
         workspaceId = data.optJSONObject("workspace")?.getInt("id")
         workspaces = data.getJSONArray("workspaces").objects().map { it.namedItem() }
-        lists = data.getJSONArray("lists").objects().map { it.namedItem() }
+        lists = data.getJSONArray("lists").objects().map { entry ->
+            val list = entry.namedItem()
+            val statusFilter = when (entry.optString("status_filter")) {
+                "open" -> when (listPreferences.getString(listFilterKey(list.id), null)) {
+                    ListStatusFilter.BACKLOG.name -> ListStatusFilter.BACKLOG
+                    ListStatusFilter.IN_PROGRESS.name -> ListStatusFilter.IN_PROGRESS
+                    else -> ListStatusFilter.OPEN
+                }
+                "done" -> ListStatusFilter.DONE
+                else -> ListStatusFilter.ALL
+            }
+            list.copy(statusFilter = statusFilter)
+        }
         if (lists.none { it.id == listId }) listId = lists.firstOrNull()?.id
         tasks = data.getJSONArray("tasks").objects().map {
             Task(it.getInt("id"), it.getInt("list_id"), it.getString("title"), it.optString("description"), it.getString("status"), it.getString("priority"), if (it.isNull("due_date")) "" else it.getString("due_date"), if (it.isNull("parent_id")) null else it.getInt("parent_id"))
@@ -118,6 +145,24 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
     fun selectWorkspace(id: Int) = run { load(id) }
     fun selectList(id: Int) { listId = id }
+    private fun listFilterKey(id: Int) = "${serverUrl ?: BuildConfig.API_URL}|$userEmail|$workspaceId|$id"
+
+    fun setListStatusFilter(list: NamedItem, filter: ListStatusFilter) = run(showProgress = false) {
+        if (filter == list.statusFilter) return@run
+        val saved = api.request(scope("/lists/${list.id}"), "PATCH",
+            JSONObject().put("status_filter", filter.serverValue))
+        check(saved.optString("status_filter") == filter.serverValue) {
+            "The server needs an update to save list filters."
+        }
+        val localPreference = listPreferences.edit()
+        val key = listFilterKey(list.id)
+        when (filter) {
+            ListStatusFilter.BACKLOG, ListStatusFilter.IN_PROGRESS -> localPreference.putString(key, filter.name)
+            else -> localPreference.remove(key)
+        }
+        localPreference.apply()
+        lists = lists.map { if (it.id == list.id) it.copy(statusFilter = filter) else it }
+    }
     fun createWorkspace(name: String, color: String, done: () -> Unit) = run {
         val created = api.request("/workspaces", "POST", JSONObject().put("name", name.trim()).put("color", color))
         load(created.getInt("id")); done()

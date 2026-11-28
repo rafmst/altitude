@@ -1,14 +1,5 @@
-import { statuses, type Task } from "../types";
+import { statuses, type Task, type TaskSort } from "../types";
 
-export type TaskSort =
-  | "custom"
-  | "oldest"
-  | "newest"
-  | "az"
-  | "za"
-  | "status"
-  | "priority"
-  | "due_date";
 export function compareTasks(sort: TaskSort, descending = false) {
   return (a: Task, b: Task) => {
     // Completion grouping takes precedence over every sort direction.
