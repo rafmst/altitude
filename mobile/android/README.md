@@ -7,14 +7,20 @@ A standalone native Android client built with Kotlin and Jetpack Compose. It con
 From this `mobile/android` directory, connect your USB-debugging-enabled phone and run:
 
 ```sh
-./android-usb
+./run-android
 ```
 
-This starts the local backend, builds the app, forwards the API port, installs it on the USB device, and opens Altitude. Docker must be running; JDK 17 and the Android SDK must be installed. The command locates ADB from your PATH or `ANDROID_HOME` (default: `~/Library/Android/sdk`). It targets the USB phone even when an emulator is running. It opens `scrcpy` mirroring at the end; install it with `brew install scrcpy` if needed. Close the mirroring window to finish the command.
+This builds, installs, and opens Altitude on the connected phone for development against a hosted server. It requires JDK 17, Android SDK 35 with platform tools, and `scrcpy` for mirroring. The command locates ADB on your PATH or in your Android SDK. It targets the USB phone even when an emulator is running. For a phone paired through Wireless debugging, use `./run-android --wifi ADB_SERIAL`. Close the mirroring window to finish the command.
+
+The app uses the server saved on the device. On first launch, enter your hosted Altitude URL, or prefill it at build time:
+
+```sh
+ALTITUDE_API_URL=https://tasks.example.com/api ./run-android
+```
 
 Open this `android` directory in Android Studio. Use JDK 17, install Android SDK 35, sync Gradle, and run `app` on an emulator or device (Android 8.0/API 26 or later).
 
-Start the backend from the repository root with `docker compose up --build`. Debug builds default to `http://10.0.2.2:8080/api`, which reaches the host machine from the Android emulator. Local HTTP requires the backend's development cookie setting (`COOKIE_SECURE=0`, already configured in Compose).
+### Manual builds and local backend testing
 
 From this directory:
 
@@ -24,7 +30,7 @@ From this directory:
 
 The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
-For a physical device connected by USB, forward port 8080 and override the API URL:
+To test against a local backend, start it from the repository root with `docker compose up --build`. Debug builds default to `http://10.0.2.2:8080/api` for Android emulators. For a physical device connected by USB, forward port 8080 and override the API URL:
 
 ```sh
 adb reverse tcp:8080 tcp:8080

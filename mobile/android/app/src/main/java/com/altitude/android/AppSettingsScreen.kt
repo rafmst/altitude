@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 private enum class SettingsSection(val title: String, @DrawableRes val icon: Int) {
     GENERAL("General", R.drawable.gravity_gear),
     APPEARANCE("Appearance", R.drawable.gravity_palette),
+    LIST_SHORTCUTS("Bottom tab shortcuts", R.drawable.gravity_layout_list),
     ABOUT("About the app", R.drawable.gravity_circle_info),
     PROFILE("Profile", R.drawable.gravity_person),
     SECURITY("Security", R.drawable.gravity_lock),
@@ -79,7 +80,7 @@ fun AppSettingsScreen(
                     null -> Surface(color = Sidebar, contentColor = Ink) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            SettingsGroup("Application", listOf(SettingsSection.GENERAL, SettingsSection.APPEARANCE, SettingsSection.ABOUT)) { section = it }
+                            SettingsGroup("Application", listOf(SettingsSection.GENERAL, SettingsSection.APPEARANCE, SettingsSection.LIST_SHORTCUTS, SettingsSection.ABOUT)) { section = it }
                             SettingsGroup("Account", listOf(SettingsSection.PROFILE, SettingsSection.SECURITY)) { section = it }
                             if (workspace != null) {
                                 SettingsGroup(workspace.name, listOf(SettingsSection.WORKSPACE, SettingsSection.LISTS, SettingsSection.OVERVIEW)) { section = it }
@@ -87,6 +88,7 @@ fun AppSettingsScreen(
                         }
                     }
                     SettingsSection.LISTS -> WorkspaceListsSettings(model, onOpenList, onCreateList)
+                    SettingsSection.LIST_SHORTCUTS -> ListShortcutSettings(model) { dirty = it }
                     else -> Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -111,7 +113,7 @@ fun AppSettingsScreen(
                                     SettingValue("Tasks", model.tasks.size.toString())
                                 }
                             }
-                            SettingsSection.LISTS, null -> Unit
+                            SettingsSection.LISTS, SettingsSection.LIST_SHORTCUTS, null -> Unit
                         }
                     }
                 }

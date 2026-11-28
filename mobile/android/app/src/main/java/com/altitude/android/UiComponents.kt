@@ -29,6 +29,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable
+internal fun LoadingBar() {
+    LinearProgressIndicator(
+        modifier = Modifier.fillMaxWidth(),
+        color = if (IsDarkPalette) Color.White else Color.Black,
+        trackColor = Border,
+    )
+}
+
+@Composable
 fun BrandMark(modifier: Modifier = Modifier) {
     Image(painterResource(R.drawable.altitude_logo), contentDescription = "Altitude", modifier = modifier.size(30.dp))
 }
