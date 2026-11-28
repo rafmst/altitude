@@ -126,9 +126,9 @@ Altitude shows its version under **Settings → About the app**. From the projec
 
 The command updates the web and desktop manifests and lockfiles, the Android version name, and the Umbrel app manifest. Every bump also increases Android's integer version code by one. Review and commit the changes before tagging a release.
 
-### Continuous app builds
+### Tagged app builds
 
-Every push to `main` runs the macOS, Linux, and Android GitHub Actions workflows. All three also support manual runs from the Actions tab. Each run uploads a commit-labelled artifact, retained for 14 days:
+Pushing a version tag that starts with `v`, such as `v0.1.2`, runs the macOS, Linux, and Android GitHub Actions workflows. Each run uploads a commit-labelled artifact, retained for 14 days:
 
 - **macOS builds:** `Altitude-macos-universal.app.zip`, containing an app for Apple Silicon and Intel Macs. It is ad-hoc signed and unnotarized; macOS may require explicit approval to open it.
 - **Linux builds:** an x86_64 `.AppImage`, built on Ubuntu 22.04. Make the downloaded file executable (`chmod +x *.AppImage`) before running it.
