@@ -12,8 +12,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check-signing:
+    name: Verify updater signing configuration
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check required Actions settings
+        env:
+          TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          if [[ -z "${TAURI_UPDATER_PUBLIC_KEY//[[:space:]]/}" ]]; then
+            echo "::error::Set TAURI_UPDATER_PUBLIC_KEY in the repository's Actions variables."
+          fi
+          if [[ -z "${TAURI_SIGNING_PRIVATE_KEY//[[:space:]]/}" ]]; then
+            echo "::error::Set TAURI_SIGNING_PRIVATE_KEY in the repository's Actions secrets."
+          fi
+          [[ -n "${TAURI_UPDATER_PUBLIC_KEY//[[:space:]]/}" && -n "${TAURI_SIGNING_PRIVATE_KEY//[[:space:]]/}" ]]
+
   build:
     name: Build signed ${{ matrix.platform }} update
+    needs: check-signing
     strategy:
       matrix:
         include:
@@ -67,8 +86,6 @@ jobs:
           BUILD_TARGET: ${{ matrix.target }}
         shell: bash
         run: |
-          : "${TAURI_UPDATER_PUBLIC_KEY:?Configure TAURI_UPDATER_PUBLIC_KEY in GitHub Actions variables}"
-          : "${TAURI_SIGNING_PRIVATE_KEY:?Configure TAURI_SIGNING_PRIVATE_KEY in GitHub Actions secrets}"
           config=$(node -e '
             const { GITHUB_REPOSITORY, TAURI_UPDATER_PUBLIC_KEY } = process.env;
             console.log(JSON.stringify({
