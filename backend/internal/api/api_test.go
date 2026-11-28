@@ -291,3 +291,41 @@ func TestSubtasks(t *testing.T) {
 	expect(t, call(h, "DELETE", fmt.Sprintf("tasks/%.0f", parent["id"]), token, "", nil), 204)
 	expect(t, call(h, "GET", fmt.Sprintf("tasks/%.0f", child["id"]), token, "", nil), 404)
 }
+
+func TestListViewSettingsPersistAcrossSessions(t *testing.T) {
+	_, h := testAPI(t)
+	email := "list-settings@example.com"
+	token, _ := register(t, h, email)
+	expect(t, call(h, "POST", "workspaces", token, "", object{"name": "Home"}), 201)
+	first := expect(t, call(h, "POST", "lists", token, "", object{"name": "First"}), 201)
+	expect(t, call(h, "POST", "lists", token, "", object{"name": "Second"}), 201)
+	path := fmt.Sprintf("lists/%.0f", first["id"])
+	settings := object{"view_mode": "board", "status_filter": "open", "task_sort": "priority", "sort_descending": true}
+	expect(t, call(h, "PATCH", path, token, "", settings), 200)
+	expect(t, call(h, "PATCH", path, token, "", object{"description": "Updated"}), 200)
+	expect(t, call(h, "PATCH", path, token, "", object{"view_mode": "invalid"}), 422)
+
+	login := expect(t, call(h, "POST", "auth/login", "", "", object{"email": email, "password": "test-password-123"}), 200)
+	otherToken := login["access_token"].(string)
+	workspace := expect(t, call(h, "GET", "workspace", otherToken, "", nil), 200)
+	lists := workspace["lists"].([]any)
+	saved := lists[0].(map[string]any)
+	for field, value := range settings {
+		if saved[field] != value {
+			t.Errorf("%s: got %v, want %v", field, saved[field], value)
+		}
+	}
+	defaults := lists[1].(map[string]any)
+	if defaults["view_mode"] != "list" || defaults["status_filter"] != "all" ||
+		defaults["task_sort"] != "custom" || defaults["sort_descending"] != false {
+		t.Fatal("updating one list changed another list's settings")
+	}
+
+	task := expect(t, call(h, "POST", "tasks", otherToken, "", object{"list_id": first["id"], "title": "Task"}), 201)
+	expect(t, call(h, "POST", "tasks/reorder", otherToken, "", object{"list_id": first["id"], "ids": []any{task["id"]}}), 204)
+	reordered := expect(t, call(h, "GET", path, token, "", nil), 200)
+	if reordered["task_sort"] != "custom" || reordered["sort_descending"] != false ||
+		reordered["view_mode"] != "board" || reordered["status_filter"] != "open" {
+		t.Fatal("reordering should reset only the list's sort settings")
+	}
+}

@@ -52,6 +52,37 @@ func (q *request) crud(path string) response {
 			fail(422, "Invalid favorite value.")
 		}
 		values = object{"name": name, "description": text(v, "description", 2000, false), "color": color(defaults(v, "color", "#9271df"), "Invalid list color."), "icon": icon, "is_favorite": favorite}
+		for field, allowed := range map[string][]string{
+			"view_mode":     {"list", "board"},
+			"status_filter": {"all", "open", "done"},
+			"task_sort":     {"custom", "oldest", "newest", "az", "za", "status", "priority", "due_date"},
+		} {
+			if raw, present := q.body[field]; present {
+				value, ok := raw.(string)
+				if !ok || !contains(allowed, value) {
+					fail(422, "Invalid list setting: "+field+".")
+				}
+				values[field] = value
+			}
+		}
+		if raw, present := q.body["sort_descending"]; present {
+			value, ok := raw.(bool)
+			if !ok {
+				fail(422, "Invalid list sort direction.")
+			}
+			values["sort_descending"] = value
+		}
+		if id > 0 {
+			// Partial updates on different devices must not overwrite other fields.
+			for field := range values {
+				if _, present := q.body[field]; !present {
+					delete(values, field)
+				}
+			}
+			if len(values) == 0 {
+				return response{current, 200}
+			}
+		}
 		if id == 0 {
 			values["user_id"] = q.user
 			values["workspace_id"] = q.workspace
@@ -213,6 +244,9 @@ func (q *request) reorder(path string) response {
 		}
 		if status != nil {
 			q.exec("UPDATE tasks SET status=? WHERE id=?", status, moved)
+		}
+		if kind == "tasks" {
+			q.exec("UPDATE lists SET task_sort='custom',sort_descending=FALSE WHERE id=?", parent)
 		}
 		return response{nil, 204}
 	})

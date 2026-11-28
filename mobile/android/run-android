@@ -6,18 +6,56 @@ ROOT_DIR="$(cd -- "$ANDROID_DIR/../.." && pwd)"
 cd "$ROOT_DIR"
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
-for tool in docker curl java scrcpy; do
-    command -v "$tool" >/dev/null || fail "Missing $tool. Install it before running ./android-usb."
+adb_target=(-d)
+scrcpy_target=(--select-usb)
+transport=USB
+case "$#" in
+    0) ;;
+    2)
+        [[ "$1" == "--wifi" && -n "$2" ]] || fail "Usage: $0 [--wifi ADB_SERIAL]"
+        adb_target=(-s "$2")
+        scrcpy_target=(--serial "$2")
+        transport=Wi-Fi
+        ;;
+    *) fail "Usage: $0 [--wifi ADB_SERIAL]" ;;
+esac
+
+for tool in docker curl scrcpy; do
+    command -v "$tool" >/dev/null || fail "Missing $tool. Install it before running run-android."
 done
 
-SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+if [[ -z "$SDK_DIR" ]]; then
+    SDK_DIR="$HOME/Android/Sdk"
+    [[ -d "$SDK_DIR" ]] || SDK_DIR="$HOME/Library/Android/sdk"
+fi
 if command -v adb >/dev/null; then
     ADB_BIN="$(command -v adb)"
 else
     ADB_BIN="$SDK_DIR/platform-tools/adb"
 fi
 [[ -x "$ADB_BIN" ]] || fail "ADB not found. Install Android SDK platform-tools or set ANDROID_HOME."
-"$ADB_BIN" -d get-state >/dev/null 2>&1 || fail "Connect exactly one USB Android device, unlock it, enable USB debugging, and accept the debugging prompt."
+if [[ "$("$ADB_BIN" "${adb_target[@]}" get-state 2>/dev/null)" != device ]]; then
+    if [[ "$transport" == Wi-Fi ]]; then
+        fail "Pair and connect the phone with Wireless debugging, then pass its serial from adb devices."
+    fi
+    fail "Connect exactly one USB Android device, unlock it, enable USB debugging, and accept the debugging prompt."
+fi
+
+if [[ -n "${JAVA_HOME:-}" ]]; then
+    JAVA_BIN="$JAVA_HOME/bin/java"
+else
+    JAVA_BIN="$(command -v java || true)"
+fi
+if [[ -z "$JAVA_BIN" ]] || ! "$JAVA_BIN" -version 2>&1 | grep -q 'version "17[."]'; then
+    if [[ -x /usr/lib/jvm/java-17-openjdk/bin/java ]]; then
+        export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
+    elif [[ -x /usr/libexec/java_home ]] && JAVA_HOME="$(/usr/libexec/java_home -F -v 17 2>/dev/null)"; then
+        export JAVA_HOME
+    else
+        fail "Set JAVA_HOME to a JDK 17 installation before running run-android."
+    fi
+fi
 
 printf '\nStarting the local backend…\n'
 docker compose up -d --build db api
@@ -35,11 +73,11 @@ printf '\nBuilding Android…\n'
 ANDROID_HOME="$SDK_DIR" "$ANDROID_DIR/gradlew" -p "$ANDROID_DIR" \
     :app:assembleDebug -PALTITUDE_API_URL=http://127.0.0.1:8080/api
 
-printf '\nInstalling and opening Altitude on USB…\n'
-"$ADB_BIN" -d reverse tcp:8080 tcp:8080
-"$ADB_BIN" -d install -r "$ANDROID_DIR/app/build/outputs/apk/debug/app-debug.apk"
-"$ADB_BIN" -d shell am start -n eu.rafms.altitude/com.altitude.android.MainActivity
+printf '\nInstalling and opening Altitude over %s…\n' "$transport"
+"$ADB_BIN" "${adb_target[@]}" reverse tcp:8080 tcp:8080
+"$ADB_BIN" "${adb_target[@]}" install -r "$ANDROID_DIR/app/build/outputs/apk/debug/app-debug.apk"
+"$ADB_BIN" "${adb_target[@]}" shell am start -n eu.rafms.altitude/com.altitude.android.MainActivity
 printf '\nAltitude is open. Sign in again if the app restarted.\n'
 
-printf '\nOpening USB screen mirroring…\n'
-ADB="$ADB_BIN" scrcpy --select-usb
+printf '\nOpening screen mirroring over %s…\n' "$transport"
+ADB="$ADB_BIN" scrcpy "${scrcpy_target[@]}"

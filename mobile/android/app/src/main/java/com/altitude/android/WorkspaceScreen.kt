@@ -43,7 +43,6 @@ import java.time.format.FormatStyle
 fun WorkspaceScreen(model: WorkspaceViewModel) {
     var listsOpen by rememberSaveable(model.serverUrl, model.userEmail) { mutableStateOf(true) }
     var query by rememberSaveable { mutableStateOf("") }
-    var statusFilter by rememberSaveable { mutableStateOf("All statuses") }
     var naming by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Task?>(null) }
@@ -51,13 +50,14 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
     BackHandler(enabled = !listsOpen && !editing && !settingsOpen) { listsOpen = true }
     val taskPrefixes = listTaskPrefixes(model.lists)
     val list = model.lists.firstOrNull { it.id == model.listId }
+    val statusFilter = list?.statusFilter ?: ListStatusFilter.ALL
     val accent = listColor(list?.color ?: "#9271df")
     val favorites = model.lists.filter { it.favorite }.sortedBy { it.favoritePosition }
     val tabLists = (favorites + model.lists.filterNot { it.favorite }).take(3)
     var completedLimit by rememberSaveable(model.serverUrl, model.userEmail, model.workspaceId, model.listId, query, statusFilter) { mutableStateOf(24) }
     val matching = model.tasks.filter {
         it.listId == model.listId && (it.title.contains(query, true) || it.description.contains(query, true)) &&
-            (statusFilter == "All statuses" || it.status == statusFilter)
+            statusFilter.matches(it.status)
     }.sortedBy { it.status == "Done" }
     val remainingCompleted = (matching.count { it.status == "Done" } - completedLimit).coerceAtLeast(0)
     var completedSeen = 0
@@ -93,7 +93,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                 WorkspaceTabs(tabLists, model.listId, listsOpen, settingsOpen, !model.busy,
                     openSettings = { settingsOpen = true },
                     openLists = { settingsOpen = false; listsOpen = true },
-                    select = { id -> model.selectList(id); settingsOpen = false; listsOpen = false; query = ""; statusFilter = "All statuses" })
+                    select = { id -> model.selectList(id); settingsOpen = false; listsOpen = false; query = "" })
             },
         ) { contentPadding ->
         if (settingsOpen) {
@@ -102,7 +102,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
             }
         } else if (listsOpen) {
             ListsPage(model, favorites, Modifier.padding(contentPadding),
-                select = { id -> model.selectList(id); listsOpen = false; query = ""; statusFilter = "All statuses" },
+                select = { id -> model.selectList(id); listsOpen = false; query = "" },
                 name = { model.dismissError(); naming = it })
         } else Column(Modifier.fillMaxSize().padding(contentPadding)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -125,14 +125,17 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                         var filterOpen by remember { mutableStateOf(false) }
                         Box {
                             Surface(shape = RoundedCornerShape(6.dp), color = Sidebar, border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
-                                Row(Modifier.clickable { filterOpen = true }.heightIn(min = 40.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(statusFilter, style = MaterialTheme.typography.bodySmall)
+                                Row(Modifier.clickable(enabled = !model.busy) { filterOpen = true }.heightIn(min = 40.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(statusFilter.label, style = MaterialTheme.typography.bodySmall)
                                     Icon(Icons.Default.KeyboardArrowDown, null, Modifier.padding(start = 4.dp).size(16.dp))
                                 }
                             }
                             DropdownMenu(filterOpen, { filterOpen = false }, containerColor = Color.White) {
-                                listOf("All statuses", "Backlog", "In progress", "Done").forEach { status ->
-                                    DropdownMenuItem(text = { Text(status) }, onClick = { statusFilter = status; filterOpen = false })
+                                ListStatusFilter.entries.forEach { filter ->
+                                    DropdownMenuItem(text = { Text(filter.label) }, enabled = !model.busy, onClick = {
+                                        filterOpen = false
+                                        model.setListStatusFilter(list, filter)
+                                    })
                                 }
                             }
                         }
@@ -160,8 +163,8 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                     } else if (visible.isEmpty()) {
                         item {
                             Box(Modifier.fillParentMaxSize()) {
-                                EmptyWorkspace(if (query.isNotBlank() || statusFilter != "All statuses") "No matching tasks" else "A little room to think",
-                                    if (query.isNotBlank() || statusFilter != "All statuses") "Try another search or status." else "Add your first task to ${list.name}.",
+                                EmptyWorkspace(if (query.isNotBlank() || statusFilter != ListStatusFilter.ALL) "No matching tasks" else "A little room to think",
+                                    if (query.isNotBlank() || statusFilter != ListStatusFilter.ALL) "Try another search or status." else "Add your first task to ${list.name}.",
                                     null, !model.busy) { newTask() }
                             }
                         }
