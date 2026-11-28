@@ -3,15 +3,13 @@ package com.altitude.android
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 import java.time.LocalDate
@@ -42,8 +40,8 @@ fun DueDatePopup(value: LocalDate?, accent: Color, dismiss: () -> Unit, select: 
                 Column(Modifier.width(300.dp).padding(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale)), Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.labelLarge)
-                        IconButton(onClick = { month = month.minusMonths(1) }, modifier = Modifier.size(32.dp)) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month", tint = accent) }
-                        IconButton(onClick = { month = month.plusMonths(1) }, modifier = Modifier.size(32.dp)) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month", tint = accent) }
+                        IconButton(onClick = { month = month.minusMonths(1) }, modifier = Modifier.size(32.dp)) { Icon(painterResource(R.drawable.gravity_chevron_left), "Previous month", tint = accent) }
+                        IconButton(onClick = { month = month.plusMonths(1) }, modifier = Modifier.size(32.dp)) { Icon(painterResource(R.drawable.gravity_chevron_right), "Next month", tint = accent) }
                     }
                     Row {
                         repeat(7) { index ->

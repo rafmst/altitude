@@ -4,13 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -44,7 +43,7 @@ fun TaskEditor(model: WorkspaceViewModel, task: Task?, openTask: (Task) -> Unit,
         Surface(Modifier.fillMaxSize(), color = Color.White) {
             Column(Modifier.safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SmallIconButton(Icons.Default.Close, "Close task", !model.busy) { dismiss() }
+                    SmallIconButton(R.drawable.gravity_xmark, "Close task", !model.busy) { dismiss() }
                     Text(task?.let { "Task ${taskReference(it, listTaskPrefixes(model.lists))}" } ?: "New task", Modifier.weight(1f), color = SecondaryInk, style = MaterialTheme.typography.bodyMedium)
                     Button(onClick = { model.saveTask(task, title, description, status, priority, due, parent, close) }, enabled = !model.busy && title.isNotBlank() && validDate && subtaskTitle.isBlank(), modifier = Modifier.padding(end = 8.dp)) { Text(if (model.busy) "Saving…" else "Save") }
                 }
@@ -91,7 +90,7 @@ fun TaskEditor(model: WorkspaceViewModel, task: Task?, openTask: (Task) -> Unit,
                                         TextButton(onClick = { subtaskTitle = ""; newSubtask = false }, enabled = !model.busy) { Text("Cancel") }
                                     }
                                 } else TextButton(onClick = { newSubtask = true }, enabled = !model.busy) {
-                                    Icon(Icons.Default.Add, null, Modifier.size(18.dp)); Text("New subtask", Modifier.padding(start = 6.dp))
+                                    Icon(painterResource(R.drawable.gravity_plus), null, Modifier.size(18.dp)); Text("New subtask", Modifier.padding(start = 6.dp))
                                 }
                             }
                         }

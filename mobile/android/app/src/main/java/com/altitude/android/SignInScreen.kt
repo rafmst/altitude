@@ -1,6 +1,5 @@
 package com.altitude.android
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,15 +11,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -89,30 +85,13 @@ private fun AuthField(label: String, value: String, change: (String) -> Unit, en
     }
 }
 
-
 @Composable
 private fun PasswordEye(visible: Boolean, color: Color) {
-    Canvas(Modifier.size(20.dp)) {
-        val line = 1.5.dp.toPx()
-        val eye = Path().apply {
-            moveTo(size.width * .05f, size.height * .5f)
-            cubicTo(size.width * .3f, size.height * .1f, size.width * .7f, size.height * .1f, size.width * .95f, size.height * .5f)
-            cubicTo(size.width * .7f, size.height * .9f, size.width * .3f, size.height * .9f, size.width * .05f, size.height * .5f)
-            close()
-        }
-        drawPath(eye, color, style = Stroke(line))
-        drawCircle(color, size.width * .13f, style = Stroke(line))
-        if (visible) drawLine(color, Offset(size.width * .12f, size.height * .1f), Offset(size.width * .88f, size.height * .9f), line, cap = StrokeCap.Round)
-    }
+    val icon = if (visible) R.drawable.gravity_eye_slash else R.drawable.gravity_eye
+    Icon(painterResource(icon), null, Modifier.size(20.dp), tint = color)
 }
 
 @Composable
 internal fun DesktopSubmitArrow() {
-    val color = LocalContentColor.current
-    Canvas(Modifier.size(15.dp)) {
-        val line = 1.5.dp.toPx()
-        drawLine(color, Offset(size.width * .25f, size.height * .75f), Offset(size.width * .75f, size.height * .25f), line, cap = StrokeCap.Round)
-        drawLine(color, Offset(size.width * .25f, size.height * .25f), Offset(size.width * .75f, size.height * .25f), line, cap = StrokeCap.Round)
-        drawLine(color, Offset(size.width * .75f, size.height * .25f), Offset(size.width * .75f, size.height * .75f), line, cap = StrokeCap.Round)
-    }
+    Icon(painterResource(R.drawable.gravity_arrow_up_right), null, Modifier.size(15.dp))
 }

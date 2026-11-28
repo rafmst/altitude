@@ -12,9 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -29,6 +26,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -86,7 +84,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                             contentDescription = "New task"
                             if (model.busy) disabled()
                         },
-                    ) { Icon(Icons.Default.Add, null, Modifier.size(26.dp)) }
+                    ) { Icon(painterResource(R.drawable.gravity_plus), null, Modifier.size(26.dp)) }
                 }
             },
             bottomBar = {
@@ -111,7 +109,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                     Spacer(Modifier.width(6.dp))
                     Text(list?.name ?: "Your lists", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                SmallIconButton(Icons.Default.Refresh, "Refresh workspace", !model.busy, model::refresh)
+                SmallIconButton(R.drawable.gravity_arrow_rotate_right, "Refresh workspace", !model.busy, model::refresh)
             }
             HorizontalDivider(color = Border)
             if (list != null) {
@@ -127,7 +125,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                             Surface(shape = RoundedCornerShape(6.dp), color = Sidebar, border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
                                 Row(Modifier.clickable(enabled = !model.busy) { filterOpen = true }.heightIn(min = 40.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(statusFilter.label, style = MaterialTheme.typography.bodySmall)
-                                    Icon(Icons.Default.KeyboardArrowDown, null, Modifier.padding(start = 4.dp).size(16.dp))
+                                    Icon(painterResource(R.drawable.gravity_chevron_down), null, Modifier.padding(start = 4.dp).size(16.dp))
                                 }
                             }
                             DropdownMenu(filterOpen, { filterOpen = false }, containerColor = Color.White) {
@@ -210,7 +208,7 @@ private fun WorkspaceTabs(lists: List<NamedItem>, selectedId: Int?, listsOpen: B
                 selected = settingsOpen,
                 onClick = openSettings,
                 enabled = enabled,
-                icon = { Icon(Icons.Default.Settings, null, Modifier.size(22.dp)) },
+                icon = { Icon(painterResource(R.drawable.gravity_gear), null, Modifier.size(22.dp)) },
                 label = { Text("Settings", maxLines = 1) },
                 colors = NavigationBarItemDefaults.colors(selectedIconColor = Ink, selectedTextColor = Ink,
                     unselectedIconColor = SecondaryInk, unselectedTextColor = SecondaryInk, indicatorColor = Sidebar),
@@ -259,7 +257,7 @@ private fun WorkspaceTabs(lists: List<NamedItem>, selectedId: Int?, listsOpen: B
             NavigationBarItem(
                 selected = !settingsOpen && (listsOpen || lists.none { it.id == selectedId }),
                 onClick = openLists,
-                icon = { Icon(Icons.Default.List, null, Modifier.size(22.dp)) },
+                icon = { Icon(painterResource(R.drawable.gravity_layout_list), null, Modifier.size(22.dp)) },
                 label = { Text("Lists", maxLines = 1) },
                 modifier = Modifier.semantics { contentDescription = "Open workspaces and lists" },
                 colors = NavigationBarItemDefaults.colors(selectedIconColor = Ink, selectedTextColor = Ink,
@@ -279,7 +277,7 @@ private fun ListsPage(model: WorkspaceViewModel, favorites: List<NamedItem>, mod
                 Text(model.userName.ifEmpty { "Your account" }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 if (model.userEmail.isNotBlank()) Text(model.userEmail, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MutedInk)
             }
-            SmallIconButton(Icons.Default.Refresh, "Refresh workspace", !model.busy, model::refresh)
+            SmallIconButton(R.drawable.gravity_arrow_rotate_right, "Refresh workspace", !model.busy, model::refresh)
         }
         HorizontalDivider(color = Border)
         model.error?.let { ErrorBanner(it, model::dismissError) }
@@ -352,12 +350,12 @@ private fun ListPageRow(list: NamedItem, enabled: Boolean, select: () -> Unit) {
 private fun SearchField(value: String, change: (String) -> Unit) {
     Surface(color = Color.White, shape = RoundedCornerShape(6.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Search, null, Modifier.size(18.dp), tint = MutedInk)
+            Icon(painterResource(R.drawable.gravity_magnifier), null, Modifier.size(18.dp), tint = MutedInk)
             BasicTextField(value, change, modifier = Modifier.weight(1f).padding(horizontal = 9.dp, vertical = 12.dp), singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink), decorationBox = { field ->
                 if (value.isEmpty()) Text("Search tasks…", color = MutedInk, style = MaterialTheme.typography.bodyMedium)
                 field()
             })
-            if (value.isNotEmpty()) SmallIconButton(Icons.Default.Close, "Clear search") { change("") }
+            if (value.isNotEmpty()) SmallIconButton(R.drawable.gravity_xmark, "Clear search") { change("") }
         }
     }
 }
@@ -382,7 +380,7 @@ fun TaskRow(task: Task, enabled: Boolean, completing: Boolean, toggle: () -> Uni
                 }
             }
             if (childCount > 0 && collapse != null) SmallIconButton(
-                if (expanded) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                if (expanded) R.drawable.gravity_chevron_down else R.drawable.gravity_chevron_right,
                 "${if (expanded) "Hide" else "Show"} subtasks: ${task.title}", enabled, collapse)
         }
         HorizontalDivider(Modifier.padding(start = 54.dp), color = Border.copy(alpha = .65f))
@@ -410,6 +408,6 @@ private fun NewListMark(color: Color, label: String? = null) {
         Modifier.size(16.dp).border(1.dp, color, RoundedCornerShape(4.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Default.Add, label, Modifier.size(12.dp), tint = color)
+        Icon(painterResource(R.drawable.gravity_plus), label, Modifier.size(12.dp), tint = color)
     }
 }
