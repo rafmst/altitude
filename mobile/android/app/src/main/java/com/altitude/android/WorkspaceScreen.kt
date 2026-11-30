@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -395,7 +396,14 @@ fun TaskRow(task: Task, enabled: Boolean, completing: Boolean, toggle: () -> Uni
                 StatusMark(if (completing) "Done" else task.status, completing)
             }
             Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(task.title, color = if (task.status == "Done" || completing) MutedInk else Ink, textDecoration = if (task.status == "Done" || completing) TextDecoration.LineThrough else null, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    task.title,
+                    color = if (task.status == "Done" || completing) MutedInk else Ink,
+                    textDecoration = if (task.status == "Done" || completing) TextDecoration.LineThrough else null,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 22.sp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
                 if (!compact && (taskId != null || childCount > 0 || task.priority != "None" || task.dueDate.isNotBlank())) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (taskId != null) Text(taskId, style = MaterialTheme.typography.bodySmall, color = MutedInk)
                     if (childCount > 0) {
