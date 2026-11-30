@@ -4,11 +4,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -57,7 +60,8 @@ fun TaskEditor(model: WorkspaceViewModel, task: Task?, openTask: (Task) -> Unit,
                         }
                     }
                     item {
-                        BasicTextField(title, { title = it }, enabled = !model.busy, textStyle = MaterialTheme.typography.headlineMedium.copy(color = Ink), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), decorationBox = { field ->
+                        BasicTextField(title, { title = it }, enabled = !model.busy,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), textStyle = MaterialTheme.typography.headlineMedium.copy(color = Ink), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), decorationBox = { field ->
                             if (title.isBlank()) Text("Task title", style = MaterialTheme.typography.headlineMedium, color = MutedInk)
                             field()
                         })
@@ -80,7 +84,10 @@ fun TaskEditor(model: WorkspaceViewModel, task: Task?, openTask: (Task) -> Unit,
                                 if (newSubtask) {
                                     OutlinedTextField(subtaskTitle, { subtaskTitle = it }, label = { Text("Subtask title") },
                                         singleLine = true, enabled = !model.busy, modifier = Modifier.fillMaxWidth(),
-                                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                                        keyboardOptions = KeyboardOptions(
+                                            capitalization = KeyboardCapitalization.Sentences,
+                                            imeAction = ImeAction.Done
+                                        ),
                                         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = {
                                             if (subtaskTitle.isNotBlank() && !model.busy) model.createSubtask(task, subtaskTitle) { subtaskTitle = ""; newSubtask = false }
                                         }))
@@ -97,7 +104,8 @@ fun TaskEditor(model: WorkspaceViewModel, task: Task?, openTask: (Task) -> Unit,
                     item { HorizontalDivider(color = Border) }
                     item {
                         Text("Description", style = MaterialTheme.typography.labelLarge, color = SecondaryInk)
-                        BasicTextField(description, { description = it }, enabled = !model.busy, textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink), modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(top = 14.dp), decorationBox = { field ->
+                        BasicTextField(description, { description = it }, enabled = !model.busy,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink), modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(top = 14.dp), decorationBox = { field ->
                             if (description.isEmpty()) Text("Add a description…", color = MutedInk, style = MaterialTheme.typography.bodyLarge)
                             field()
                         })

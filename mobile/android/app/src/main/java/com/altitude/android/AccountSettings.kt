@@ -3,6 +3,7 @@ package com.altitude.android
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -12,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -66,7 +68,8 @@ internal fun ProfileSettings(model: WorkspaceViewModel, onDirty: (Boolean) -> Un
         Text("PNG, JPEG or WebP up to 5 MB. The image is cropped to a square.", style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
         photoError?.let { SettingsFeedback(it, isError = true) }
         OutlinedTextField(name, { name = it.take(120); saved = false }, Modifier.fillMaxWidth(),
-            label = { Text("Name") }, enabled = enabled, singleLine = true)
+            label = { Text("Name") }, enabled = enabled, singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
         OutlinedTextField(model.userEmail, {}, Modifier.fillMaxWidth(), label = { Text("Email") },
             readOnly = true, singleLine = true, supportingText = { Text("Your email is used to sign in.") })
         Button(onClick = {

@@ -3,10 +3,12 @@ package com.altitude.android
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -28,9 +30,11 @@ internal fun WorkspaceDetailsSettings(
 
     SettingsCard {
         OutlinedTextField(name, { name = it.take(120); saved = false }, Modifier.fillMaxWidth(),
-            label = { Text("Name") }, singleLine = true, enabled = enabled)
+            label = { Text("Name") }, singleLine = true, enabled = enabled,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
         OutlinedTextField(description, { description = it.take(2000); saved = false }, Modifier.fillMaxWidth(),
-            label = { Text("Description") }, minLines = 3, maxLines = 6, enabled = enabled)
+            label = { Text("Description") }, minLines = 3, maxLines = 6, enabled = enabled,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
         CreationColorPicker(color, enabled) { color = it; saved = false }
 
         Button(onClick = {
