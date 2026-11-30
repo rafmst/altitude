@@ -43,7 +43,7 @@ fun NewTaskDialog(model: WorkspaceViewModel, status: String, parentTask: Task? =
     fun save(keepOpen: Boolean = false) {
         if (model.busy || title.isBlank()) return
         if (parentTask == null) {
-            model.saveTask(null, title, status, priority, due?.toString().orEmpty(), listId, close)
+            model.saveTask(null, title, status, priority, due?.toString().orEmpty(), listId) { close() }
         } else {
             model.createSubtask(parentTask, title) {
                 if (keepOpen) title = "" else close()

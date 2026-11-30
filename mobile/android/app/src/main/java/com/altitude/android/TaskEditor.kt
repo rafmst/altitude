@@ -57,7 +57,7 @@ private fun TaskEditorContent(
     openTask: (Task) -> Unit,
     close: () -> Unit,
 ) {
-    val initialParent = task.listId
+    var savedTask by remember { mutableStateOf(task) }
     val focus = LocalFocusManager.current
     var title by remember { mutableStateOf(task.title) }
     var description by remember { mutableStateOf(task.description) }
@@ -65,7 +65,7 @@ private fun TaskEditorContent(
     var status by remember { mutableStateOf(task.status) }
     var priority by remember { mutableStateOf(task.priority) }
     var due by remember { mutableStateOf(runCatching { LocalDate.parse(task.dueDate) }.getOrNull()) }
-    var parent by remember { mutableStateOf(initialParent) }
+    var parent by remember { mutableStateOf(task.listId) }
     var newSubtask by remember { mutableStateOf(false) }
     var navigationError by remember { mutableStateOf<String?>(null) }
     val parentTask = task.parentId?.let { id -> model.tasks.firstOrNull { it.id == id } }
@@ -76,15 +76,23 @@ private fun TaskEditorContent(
     var menuOpen by remember { mutableStateOf(false) }
     var moveOpen by remember { mutableStateOf(false) }
     val dueValue = due?.toString().orEmpty()
-    val reference = remember(task, model.lists) { taskReference(task, model.lists) }
+    val reference = remember(savedTask, model.lists) { taskReference(savedTask, model.lists) }
     val descriptionDirty = description != savedDescription
-    val changed = title != task.title ||
-        status != task.status || priority != task.priority ||
-        dueValue != task.dueDate || parent != initialParent
+    val changed = title != savedTask.title ||
+        status != savedTask.status || priority != savedTask.priority ||
+        dueValue != savedTask.dueDate || parent != savedTask.listId
     val canSave = title.isNotBlank()
-    fun save(done: () -> Unit) {
+    fun save(done: () -> Unit = {}) {
         navigationError = null
-        model.saveTask(task, title, status, priority, dueValue, parent, done)
+        model.saveTask(savedTask, title, status, priority, dueValue, parent) { saved ->
+            savedTask = saved
+            title = saved.title
+            status = saved.status
+            priority = saved.priority
+            due = saved.dueDate.takeIf(String::isNotEmpty)?.let(LocalDate::parse)
+            parent = saved.listId
+            done()
+        }
     }
     fun navigate(target: Task) {
         if (!active || model.busy) return
@@ -131,10 +139,7 @@ private fun TaskEditorContent(
             }
             if (changed) {
                 TextButton(
-                    onClick = {
-                        if (descriptionDirty) navigationError = "Save your description before closing the task."
-                        else save(close)
-                    },
+                    onClick = { save() },
                     enabled = active && !model.busy && canSave,
                 ) {
                     Text("Save")
@@ -297,8 +302,8 @@ private fun TaskEditorContent(
             title = { Text("$label?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (subtasks.isEmpty()) "“${task.title}” will be permanently deleted."
-                        else "“${task.title}” and its subtasks will be permanently deleted.")
+                    Text(if (subtasks.isEmpty()) "“${savedTask.title}” will be permanently deleted."
+                        else "“${savedTask.title}” and its subtasks will be permanently deleted.")
                     model.error?.let { SettingsFeedback(it, isError = true) }
                 }
             },
@@ -318,7 +323,7 @@ private fun TaskEditorContent(
         )
     }
     if (active && newSubtask) {
-        NewTaskDialog(model, status = "Backlog", parentTask = task) {
+        NewTaskDialog(model, status = "Backlog", parentTask = savedTask) {
             model.dismissError()
             newSubtask = false
         }

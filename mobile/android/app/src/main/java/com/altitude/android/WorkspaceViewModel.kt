@@ -286,7 +286,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         done()
     }
 
-    fun saveTask(task: Task?, title: String, status: String, priority: String, due: String, parent: Int, done: () -> Unit) = run {
+    fun saveTask(task: Task?, title: String, status: String, priority: String, due: String, parent: Int, done: (Task) -> Unit) = run {
         val body = JSONObject().put("list_id", parent).put("title", title.trim())
             .put("status", status).put("priority", priority).put("due_date", due.trim().ifEmpty { null } ?: JSONObject.NULL)
         if (task != null) body.put("parent_id", task.parentId ?: JSONObject.NULL)
@@ -302,7 +302,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
             }
             if ((task.status == "Done") != (saved.status == "Done")) completionSound.play(saved.status == "Done")
         }
-        done()
+        done(saved)
     }
     fun saveTaskDescription(taskId: Int, value: String, done: (String) -> Unit) = run(showProgress = false) {
         savingDescriptionTaskId = taskId
