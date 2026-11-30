@@ -235,9 +235,10 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
     if (list != null && listSettingsId == list.id) key(list.id) {
         ListDialog(model, list) { listSettingsId = null }
     }
-    if (editing) key(selected?.id) {
-        if (selected == null) NewTaskDialog(model, newTaskStatus) { editing = false }
-        else TaskEditor(model, selected, openTask = { selected = it }) { editing = false }
+    if (editing) {
+        val task = selected
+        if (task == null) NewTaskDialog(model, newTaskStatus) { editing = false }
+        else TaskEditor(model, task, openTask = { selected = it }) { editing = false }
     }
 }
 
