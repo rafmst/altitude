@@ -94,7 +94,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             floatingActionButton = {
-                if (!listsOpen && !settingsOpen && list != null) {
+                if (!listsOpen && !settingsOpen && list != null && !board) {
                     FloatingActionButton(
                         onClick = { if (!model.busy) newTask() },
                         containerColor = MaterialTheme.colorScheme.primary,
