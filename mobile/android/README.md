@@ -10,7 +10,7 @@ From this `mobile/android` directory, connect your USB-debugging-enabled phone a
 ./run-android
 ```
 
-This builds, installs, and opens Altitude on the connected phone for development against a hosted server. It requires JDK 17, Android SDK 35 with platform tools, and `scrcpy` for mirroring. The command locates ADB on your PATH or in your Android SDK. It targets the USB phone even when an emulator is running. For a phone paired through Wireless debugging, use `./run-android --wifi ADB_SERIAL`. Close the mirroring window to finish the command.
+This builds, installs, and opens Altitude on the connected phone for development against a hosted server. It requires JDK 17 and Android SDK 35 with platform tools. The command locates ADB on your PATH or in your Android SDK. It targets the USB phone even when an emulator is running. For a phone paired through Wireless debugging, use `./run-android --wifi ADB_SERIAL`. The command exits after launching the app.
 
 The app uses the server saved on the device. On first launch, enter your hosted Altitude URL, or prefill it at build time:
 
