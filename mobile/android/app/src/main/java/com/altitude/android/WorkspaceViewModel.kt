@@ -60,6 +60,18 @@ private fun JSONObject.namedItem() = NamedItem(
 )
 private fun JSONObject.shortcutList() = ShortcutList(namedItem(), getInt("workspace_id"), getString("workspace_name"))
 
+private fun JSONObject.task() = Task(
+    id = getInt("id"),
+    listId = getInt("list_id"),
+    title = getString("title"),
+    description = optString("description"),
+    status = getString("status"),
+    priority = getString("priority"),
+    dueDate = if (isNull("due_date")) "" else getString("due_date"),
+    parentId = if (isNull("parent_id")) null else getInt("parent_id"),
+    position = optInt("position", getInt("id")),
+)
+
 class WorkspaceViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("server", 0)
     private val appPreferences = application.getSharedPreferences("app_settings", 0)
@@ -192,9 +204,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         listShortcuts = data.optJSONArray("list_shortcuts")?.objects().orEmpty().map { it.shortcutList() }
         lists = data.getJSONArray("lists").objects().map { it.namedItem() }
         if (lists.none { it.id == listId }) listId = lists.firstOrNull()?.id
-        tasks = data.getJSONArray("tasks").objects().map {
-            Task(it.getInt("id"), it.getInt("list_id"), it.getString("title"), it.optString("description"), it.getString("status"), it.getString("priority"), if (it.isNull("due_date")) "" else it.getString("due_date"), if (it.isNull("parent_id")) null else it.getInt("parent_id"), it.optInt("position", it.getInt("id")))
-        }
+        tasks = data.getJSONArray("tasks").objects().map { it.task() }
     }
     fun refresh() = run(showProgress = false) {
         refreshing = true
@@ -279,20 +289,39 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         val body = JSONObject().put("list_id", parent).put("title", title.trim()).put("description", description)
             .put("status", status).put("priority", priority).put("due_date", due.trim().ifEmpty { null } ?: JSONObject.NULL)
         if (task != null) body.put("parent_id", task.parentId ?: JSONObject.NULL)
-        api.request(scope(task?.let { "/tasks/${it.id}" } ?: "/tasks"), if (task == null) "POST" else "PATCH", body)
-        if (task != null && (task.status == "Done") != (status == "Done")) completionSound.play(status != "Done")
-        load(); done()
+        val saved = api.request(scope(task?.let { "/tasks/${it.id}" } ?: "/tasks"), if (task == null) "POST" else "PATCH", body).task()
+        if (task == null) tasks = tasks + saved
+        else {
+            tasks = tasks.map { item ->
+                when {
+                    item.id == saved.id -> saved
+                    item.parentId == saved.id -> item.copy(listId = saved.listId)
+                    else -> item
+                }
+            }
+            if ((task.status == "Done") != (saved.status == "Done")) completionSound.play(saved.status == "Done")
+        }
+        done()
     }
-    fun createSubtask(parent: Task, title: String, done: () -> Unit) = run(showProgress = false) {
+    fun createSubtask(parent: Task, title: String, completed: Boolean, done: () -> Unit) = run(showProgress = false) {
         require(parent.parentId == null) { "Subtasks cannot have children." }
         require(title.isNotBlank()) { "Enter a subtask title." }
         val created = api.request(scope("/tasks"), "POST", JSONObject()
-            .put("list_id", parent.listId).put("parent_id", parent.id).put("title", title.trim()))
-        check(!created.isNull("parent_id") && created.getInt("parent_id") == parent.id) {
+            .put("list_id", parent.listId).put("parent_id", parent.id).put("title", title.trim())
+            .put("status", if (completed) "Done" else "Backlog")).task()
+        check(created.parentId == parent.id) {
             "The server needs an update to support subtasks."
         }
-        load(); done()
+        tasks = tasks + created
+        done()
     }
+
+    fun deleteTask(task: Task, done: () -> Unit) = run(showProgress = false) {
+        api.request(scope("/tasks/${task.id}"), "DELETE")
+        tasks = tasks.filterNot { it.id == task.id || it.parentId == task.id }
+        done()
+    }
+
     fun toggle(task: Task) = run(showProgress = false) {
         try {
             if (task.status != "Done") {
@@ -300,9 +329,9 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
                 // Keep the checked row in place while its completion splash is visible.
                 delay(650)
             }
-            api.request(scope("/tasks/${task.id}"), "PATCH", JSONObject().put("status", if (task.status == "Done") "Backlog" else "Done"))
+            val saved = api.request(scope("/tasks/${task.id}"), "PATCH", JSONObject().put("status", if (task.status == "Done") "Backlog" else "Done")).task()
+            tasks = tasks.map { if (it.id == saved.id) saved else it }
             completionSound.play(task.status == "Done")
-            load()
         } finally { completingTaskId = null }
     }
 
