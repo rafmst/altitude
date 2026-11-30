@@ -256,6 +256,25 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         if (listId == null) listId = created.id
         done()
     }
+    fun updateList(id: Int, name: String, description: String, icon: String, color: String, done: () -> Unit) = run(showProgress = false) {
+        val body = JSONObject().put("name", name).put("description", description).put("icon", icon).put("color", color)
+        val saved = api.request(scope("/lists/$id"), "PATCH", body).namedItem()
+        lists = lists.map { if (it.id == id) saved else it }
+        listShortcuts = listShortcuts.map { if (it.list.id == id) it.copy(list = saved) else it }
+        shortcutChoices = shortcutChoices?.map { if (it.list.id == id) it.copy(list = saved) else it }
+        done()
+    }
+
+    fun deleteList(id: Int, done: () -> Unit) = run(showProgress = false) {
+        api.request(scope("/lists/$id"), "DELETE")
+        lists = lists.filterNot { it.id == id }
+        tasks = tasks.filterNot { it.listId == id }
+        listShortcuts = listShortcuts.filterNot { it.list.id == id }
+        shortcutChoices = shortcutChoices?.filterNot { it.list.id == id }
+        if (listId == id) listId = lists.firstOrNull()?.id
+        done()
+    }
+
     fun saveTask(task: Task?, title: String, description: String, status: String, priority: String, due: String, parent: Int, done: () -> Unit) = run {
         val body = JSONObject().put("list_id", parent).put("title", title.trim()).put("description", description)
             .put("status", status).put("priority", priority).put("due_date", due.trim().ifEmpty { null } ?: JSONObject.NULL)

@@ -41,11 +41,12 @@ import java.time.format.FormatStyle
 fun WorkspaceScreen(model: WorkspaceViewModel) {
     var listsOpen by rememberSaveable(model.serverUrl, model.userEmail) { mutableStateOf(true) }
     var naming by remember { mutableStateOf<String?>(null) }
+    var listSettingsId by rememberSaveable(model.serverUrl, model.userEmail, model.workspaceId) { mutableStateOf<Int?>(null) }
     var editing by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Task?>(null) }
     var newTaskStatus by remember { mutableStateOf("Backlog") }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = !listsOpen && !editing && !settingsOpen) { listsOpen = true }
+    BackHandler(enabled = !listsOpen && !editing && !settingsOpen && listSettingsId == null) { listsOpen = true }
     val list = model.lists.firstOrNull { it.id == model.listId }
     val statusFilter = list?.statusFilter ?: ListStatusFilter.ALL
     val board = list?.viewMode == ListViewMode.BOARD
@@ -152,7 +153,12 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (list != null) key(list.id) { ListSettingsButton(!model.busy) }
+                    if (list != null) {
+                        SmallIconButton(R.drawable.list_settings, "List settings", !model.busy) {
+                            model.dismissError()
+                            listSettingsId = list.id
+                        }
+                    }
                 }
                 if (list != null) key(list.id) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -224,7 +230,10 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
         }
     when (naming) {
         "workspace" -> NewWorkspaceDialog(model) { naming = null }
-        "list" -> NewListDialog(model) { naming = null }
+        "list" -> ListDialog(model) { naming = null }
+    }
+    if (list != null && listSettingsId == list.id) key(list.id) {
+        ListDialog(model, list) { listSettingsId = null }
     }
     if (editing) key(selected?.id) {
         if (selected == null) NewTaskDialog(model, newTaskStatus) { editing = false }
