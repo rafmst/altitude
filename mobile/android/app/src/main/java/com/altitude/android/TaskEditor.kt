@@ -25,37 +25,25 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import java.time.LocalDate
 
 @Composable
 fun TaskEditor(model: WorkspaceViewModel, task: Task, openTask: (Task) -> Unit, close: () -> Unit) {
     val screenState = rememberSaveableStateHolder()
-    Dialog(
-        onDismissRequest = {},
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = false,
-            dismissOnClickOutside = false,
-            decorFitsSystemWindows = false,
-        ),
-    ) {
-        Surface(Modifier.fillMaxSize(), color = Sidebar, contentColor = Ink) {
-            AnimatedContent(
-                targetState = task,
-                modifier = Modifier.fillMaxSize(),
-                contentKey = { it.id },
-                transitionSpec = {
-                    val direction = if (targetState.parentId == initialState.id) 1 else -1
-                    (slideInHorizontally(tween(220)) { direction * it / 5 } + fadeIn(tween(180)))
-                        .togetherWith(slideOutHorizontally(tween(220)) { -direction * it / 5 } + fadeOut(tween(140)))
-                },
-                label = "Task details navigation",
-            ) { displayedTask ->
-                screenState.SaveableStateProvider(displayedTask.id) {
-                    TaskEditorContent(model, displayedTask, displayedTask.id == task.id, openTask, close)
-                }
+    Surface(Modifier.fillMaxSize(), color = Sidebar, contentColor = Ink) {
+        AnimatedContent(
+            targetState = task,
+            modifier = Modifier.fillMaxSize(),
+            contentKey = { it.id },
+            transitionSpec = {
+                val direction = if (targetState.parentId == initialState.id) 1 else -1
+                (slideInHorizontally(tween(220)) { direction * it / 5 } + fadeIn(tween(180)))
+                    .togetherWith(slideOutHorizontally(tween(220)) { -direction * it / 5 } + fadeOut(tween(140)))
+            },
+            label = "Task details navigation",
+        ) { displayedTask ->
+            screenState.SaveableStateProvider(displayedTask.id) {
+                TaskEditorContent(model, displayedTask, displayedTask.id == task.id, openTask, close)
             }
         }
     }

@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -92,133 +93,142 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
         editing = true
     }
 
-        Scaffold(
-            contentWindowInsets = WindowInsets(0),
-            floatingActionButton = {
-                if (!listsOpen && !settingsOpen && list != null && !board) {
-                    FloatingActionButton(
-                        onClick = { if (!model.busy) newTask() },
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.alpha(if (model.busy) .45f else 1f).semantics {
-                            contentDescription = "New task"
-                            if (model.busy) disabled()
+    val workspaceState = rememberSaveableStateHolder()
+    val task = selected
+    if (editing && task != null) {
+        TaskEditor(model, task, openTask = { selected = it }) { editing = false }
+    } else workspaceState.SaveableStateProvider("workspace") {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+            if (model.showLoading) LoadingBar()
+            model.error?.let { ErrorBanner(it, model::dismissError) }
+            Scaffold(
+                contentWindowInsets = WindowInsets(0),
+                floatingActionButton = {
+                    if (!listsOpen && !settingsOpen && list != null && !board) {
+                        FloatingActionButton(
+                            onClick = { if (!model.busy) newTask() },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.alpha(if (model.busy) .45f else 1f).semantics {
+                                contentDescription = "New task"
+                                if (model.busy) disabled()
+                            },
+                        ) { Icon(painterResource(R.drawable.gravity_plus), null, Modifier.size(26.dp)) }
+                    }
+                },
+                bottomBar = {
+                    if (!settingsOpen) {
+                        WorkspaceTabs(tabLists, model.listId, listsOpen, !model.busy,
+                            openSettings = { model.dismissError(); settingsOpen = true },
+                            openLists = { listsOpen = true },
+                            select = { shortcut -> model.openShortcut(shortcut) { listsOpen = false } })
+                    }
+                },
+            ) { contentPadding ->
+            if (settingsOpen) {
+                Box(Modifier.fillMaxSize().padding(contentPadding)) {
+                    AppSettingsScreen(
+                        model = model,
+                        onBack = { settingsOpen = false; listsOpen = true },
+                        onOpenList = { id ->
+                            model.selectList(id)
+                            settingsOpen = false
+                            listsOpen = false
                         },
-                    ) { Icon(painterResource(R.drawable.gravity_plus), null, Modifier.size(26.dp)) }
-                }
-            },
-            bottomBar = {
-                if (!settingsOpen) {
-                    WorkspaceTabs(tabLists, model.listId, listsOpen, !model.busy,
-                        openSettings = { model.dismissError(); settingsOpen = true },
-                        openLists = { listsOpen = true },
-                        select = { shortcut -> model.openShortcut(shortcut) { listsOpen = false } })
-                }
-            },
-        ) { contentPadding ->
-        if (settingsOpen) {
-            Box(Modifier.fillMaxSize().padding(contentPadding)) {
-                AppSettingsScreen(
-                    model = model,
-                    onBack = { settingsOpen = false; listsOpen = true },
-                    onOpenList = { id ->
-                        model.selectList(id)
-                        settingsOpen = false
-                        listsOpen = false
-                    },
-                    onCreateList = {
-                        settingsOpen = false
-                        listsOpen = true
-                        naming = "list"
-                    },
-                )
-            }
-        } else if (listsOpen) {
-            Surface(color = Sidebar, contentColor = Ink) {
-                ListsPage(model, favorites, Modifier.padding(contentPadding),
-                    select = { id -> model.selectList(id); listsOpen = false },
-                    name = { model.dismissError(); naming = it })
-            }
-        } else Column(Modifier.fillMaxSize().padding(contentPadding)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ListMark(accent, Modifier.size(17.dp), list?.icon ?: "orbit")
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        list?.name ?: "Your lists",
-                        modifier = Modifier.weight(1f, fill = false),
-                        fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        onCreateList = {
+                            settingsOpen = false
+                            listsOpen = true
+                            naming = "list"
+                        },
                     )
-                    if (list != null) {
-                        SmallIconButton(R.drawable.list_settings, "List settings", !model.busy) {
-                            model.dismissError()
-                            listSettingsId = list.id
+                }
+            } else if (listsOpen) {
+                Surface(color = Sidebar, contentColor = Ink) {
+                    ListsPage(model, favorites, Modifier.padding(contentPadding),
+                        select = { id -> model.selectList(id); listsOpen = false },
+                        name = { model.dismissError(); naming = it })
+                }
+            } else Column(Modifier.fillMaxSize().padding(contentPadding)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ListMark(accent, Modifier.size(17.dp), list?.icon ?: "orbit")
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            list?.name ?: "Your lists",
+                            modifier = Modifier.weight(1f, fill = false),
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (list != null) {
+                            SmallIconButton(R.drawable.list_settings, "List settings", !model.busy) {
+                                model.dismissError()
+                                listSettingsId = list.id
+                            }
+                        }
+                    }
+                    if (list != null) key(list.id) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (!board) ListFilterButton(list, model)
+                            ListViewButton(list, model)
                         }
                     }
                 }
-                if (list != null) key(list.id) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (!board) ListFilterButton(list, model)
-                        ListViewButton(list, model)
+                HorizontalDivider(color = Border)
+                if (list != null) {
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (list.description.isNotBlank()) Text(list.description, style = MaterialTheme.typography.bodySmall, color = MutedInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Tasks", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                            Text("${matching.size}", Modifier.padding(start = 8.dp), color = MutedInk, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
-            }
-            HorizontalDivider(color = Border)
-            if (list != null) {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (list.description.isNotBlank()) Text(list.description, style = MaterialTheme.typography.bodySmall, color = MutedInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Tasks", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                        Text("${matching.size}", Modifier.padding(start = 8.dp), color = MutedInk, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-            PullToRefreshBox(
-                isRefreshing = model.refreshing,
-                onRefresh = { if (!editing && naming == null) model.refresh() },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            ) {
-                if (board) {
-                    KanbanBoard(matching, childCounts, model, ::newTask, ::openTask)
-                } else {
-                    // A scrollable container also lets short and empty lists receive the gesture.
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
-                        if (list == null) {
-                            item {
-                                Box(Modifier.fillParentMaxSize()) {
-                                    EmptyWorkspace(if (model.workspaceId == null) "Make space for your ideas" else "Your workspace, your way",
-                                        if (model.workspaceId == null) "Start with a workspace for your lists and tasks." else "Create a list to bring your tasks together.",
-                                        if (model.workspaceId == null) null else "Create list", !model.busy) {
-                                        model.dismissError()
-                                        naming = "list"
-                                    }
-                                }
-                            }
-                        } else if (visible.isEmpty()) {
-                            item {
-                                Box(Modifier.fillParentMaxSize()) {
-                                    EmptyWorkspace(if (statusFilter != ListStatusFilter.ALL) "No matching tasks" else "A little room to think",
-                                        if (statusFilter != ListStatusFilter.ALL) "Try another status." else "Add your first task to ${list.name}.",
-                                        null, !model.busy) { newTask() }
-                                }
-                            }
-                        } else {
-                            items(visible, key = { it.id }) { task ->
-                                TaskRow(task, !model.busy, model.completingTaskId == task.id, { model.toggle(task) },
-                                    childCount = childCounts[task.id] ?: 0, expanded = task.id !in collapsedParents,
-                                    collapse = { collapsedParents = if (task.id in collapsedParents) collapsedParents - task.id else collapsedParents + task.id }) { openTask(task) }
-                            }
-                            if (remainingCompleted > 0) {
-                                item(key = "load-completed") {
-                                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        OutlinedButton(onClick = { completedLimit += 24 }) {
-                                            Text("Load ${minOf(24, remainingCompleted)} more completed tasks")
+                PullToRefreshBox(
+                    isRefreshing = model.refreshing,
+                    onRefresh = { if (!editing && naming == null) model.refresh() },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) {
+                    if (board) {
+                        KanbanBoard(matching, childCounts, model, ::newTask, ::openTask)
+                    } else {
+                        // A scrollable container also lets short and empty lists receive the gesture.
+                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+                            if (list == null) {
+                                item {
+                                    Box(Modifier.fillParentMaxSize()) {
+                                        EmptyWorkspace(if (model.workspaceId == null) "Make space for your ideas" else "Your workspace, your way",
+                                            if (model.workspaceId == null) "Start with a workspace for your lists and tasks." else "Create a list to bring your tasks together.",
+                                            if (model.workspaceId == null) null else "Create list", !model.busy) {
+                                            model.dismissError()
+                                            naming = "list"
                                         }
-                                        Text("$remainingCompleted remaining", style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                                    }
+                                }
+                            } else if (visible.isEmpty()) {
+                                item {
+                                    Box(Modifier.fillParentMaxSize()) {
+                                        EmptyWorkspace(if (statusFilter != ListStatusFilter.ALL) "No matching tasks" else "A little room to think",
+                                            if (statusFilter != ListStatusFilter.ALL) "Try another status." else "Add your first task to ${list.name}.",
+                                            null, !model.busy) { newTask() }
+                                    }
+                                }
+                            } else {
+                                items(visible, key = { it.id }) { task ->
+                                    TaskRow(task, !model.busy, model.completingTaskId == task.id, { model.toggle(task) },
+                                        childCount = childCounts[task.id] ?: 0, expanded = task.id !in collapsedParents,
+                                        collapse = { collapsedParents = if (task.id in collapsedParents) collapsedParents - task.id else collapsedParents + task.id }) { openTask(task) }
+                                }
+                                if (remainingCompleted > 0) {
+                                    item(key = "load-completed") {
+                                        Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            OutlinedButton(onClick = { completedLimit += 24 }) {
+                                                Text("Load ${minOf(24, remainingCompleted)} more completed tasks")
+                                            }
+                                            Text("$remainingCompleted remaining", style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                                        }
                                     }
                                 }
                             }
@@ -226,8 +236,9 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                     }
                 }
             }
+            }
         }
-        }
+    }
     when (naming) {
         "workspace" -> NewWorkspaceDialog(model) { naming = null }
         "list" -> ListDialog(model) { naming = null }
@@ -235,10 +246,8 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
     if (list != null && listSettingsId == list.id) key(list.id) {
         ListDialog(model, list) { listSettingsId = null }
     }
-    if (editing) {
-        val task = selected
-        if (task == null) NewTaskDialog(model, newTaskStatus) { editing = false }
-        else TaskEditor(model, task, openTask = { selected = it }) { editing = false }
+    if (editing && task == null) {
+        NewTaskDialog(model, newTaskStatus) { editing = false }
     }
 }
 
