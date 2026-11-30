@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -22,7 +21,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -41,7 +39,6 @@ import java.time.format.FormatStyle
 @Composable
 fun WorkspaceScreen(model: WorkspaceViewModel) {
     var listsOpen by rememberSaveable(model.serverUrl, model.userEmail) { mutableStateOf(true) }
-    var query by rememberSaveable { mutableStateOf("") }
     var naming by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Task?>(null) }
@@ -57,10 +54,9 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
         if (workspace == null) emptyList() else (favorites + model.lists.filterNot { it.favorite }).take(3)
             .map { ShortcutList(it, workspace.id, workspace.name) }
     }
-    var completedLimit by rememberSaveable(model.serverUrl, model.userEmail, model.workspaceId, model.listId, query, statusFilter) { mutableStateOf(24) }
+    var completedLimit by rememberSaveable(model.serverUrl, model.userEmail, model.workspaceId, model.listId, statusFilter) { mutableStateOf(24) }
     val matching = model.tasks.filter {
-        it.listId == model.listId && (it.title.contains(query, true) || it.description.contains(query, true)) &&
-            statusFilter.matches(it.status)
+        it.listId == model.listId && statusFilter.matches(it.status)
     }.sortedBy { it.status == "Done" }
     val remainingCompleted = (matching.count { it.status == "Done" } - completedLimit).coerceAtLeast(0)
     var completedSeen = 0
@@ -97,7 +93,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                     WorkspaceTabs(tabLists, model.listId, listsOpen, !model.busy,
                         openSettings = { model.dismissError(); settingsOpen = true },
                         openLists = { listsOpen = true },
-                        select = { shortcut -> model.openShortcut(shortcut) { listsOpen = false; query = "" } })
+                        select = { shortcut -> model.openShortcut(shortcut) { listsOpen = false } })
                 }
             },
         ) { contentPadding ->
@@ -110,7 +106,6 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                         model.selectList(id)
                         settingsOpen = false
                         listsOpen = false
-                        query = ""
                     },
                     onCreateList = {
                         settingsOpen = false
@@ -122,7 +117,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
         } else if (listsOpen) {
             Surface(color = Sidebar, contentColor = Ink) {
                 ListsPage(model, favorites, Modifier.padding(contentPadding),
-                    select = { id -> model.selectList(id); listsOpen = false; query = "" },
+                    select = { id -> model.selectList(id); listsOpen = false },
                     name = { model.dismissError(); naming = it })
             }
         } else Column(Modifier.fillMaxSize().padding(contentPadding)) {
@@ -138,7 +133,6 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
             if (list != null) {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (list.description.isNotBlank()) Text(list.description, style = MaterialTheme.typography.bodySmall, color = MutedInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    SearchField(query) { query = it }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Tasks", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                         Text("${matching.size}", Modifier.padding(start = 8.dp), color = MutedInk, style = MaterialTheme.typography.bodySmall)
@@ -184,8 +178,8 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                     } else if (visible.isEmpty()) {
                         item {
                             Box(Modifier.fillParentMaxSize()) {
-                                EmptyWorkspace(if (query.isNotBlank() || statusFilter != ListStatusFilter.ALL) "No matching tasks" else "A little room to think",
-                                    if (query.isNotBlank() || statusFilter != ListStatusFilter.ALL) "Try another search or status." else "Add your first task to ${list.name}.",
+                                EmptyWorkspace(if (statusFilter != ListStatusFilter.ALL) "No matching tasks" else "A little room to think",
+                                    if (statusFilter != ListStatusFilter.ALL) "Try another status." else "Add your first task to ${list.name}.",
                                     null, !model.busy) { newTask() }
                             }
                         }
@@ -370,20 +364,6 @@ private fun ListPageRow(list: NamedItem, enabled: Boolean, select: () -> Unit) {
         .heightIn(min = 48.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         ListMark(listColor(list.color), icon = list.icon); Spacer(Modifier.width(10.dp))
         Text(list.name, fontWeight = FontWeight.Normal, color = SecondaryInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun SearchField(value: String, change: (String) -> Unit) {
-    Surface(color = AppSurface, shape = RoundedCornerShape(6.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.gravity_magnifier), null, Modifier.size(18.dp), tint = MutedInk)
-            BasicTextField(value, change, modifier = Modifier.weight(1f).padding(horizontal = 9.dp, vertical = 12.dp), singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink), cursorBrush = SolidColor(Ink), decorationBox = { field ->
-                if (value.isEmpty()) Text("Search tasks…", color = MutedInk, style = MaterialTheme.typography.bodyMedium)
-                field()
-            })
-            if (value.isNotEmpty()) SmallIconButton(R.drawable.gravity_xmark, "Clear search") { change("") }
-        }
     }
 }
 
