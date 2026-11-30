@@ -243,7 +243,6 @@ private fun ListMenuOption(
 internal fun KanbanBoard(
     tasks: List<Task>,
     model: WorkspaceViewModel,
-    taskPrefixes: Map<Int, String>,
     newTask: (String) -> Unit,
     openTask: (Task) -> Unit,
 ) {
@@ -270,9 +269,7 @@ internal fun KanbanBoard(
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(cards, key = { it.id }) { task ->
                                 Surface(shape = RoundedCornerShape(8.dp), color = AppSurface) {
-                                    TaskRow(task, !model.busy, model.completingTaskId == task.id, { model.toggle(task) },
-                                        taskId = if (model.showTaskIds) taskReference(task, taskPrefixes) else null,
-                                    ) { openTask(task) }
+                                    TaskRow(task, !model.busy, model.completingTaskId == task.id, { model.toggle(task) }) { openTask(task) }
                                 }
                             }
                         }

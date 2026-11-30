@@ -45,7 +45,6 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
     var newTaskStatus by remember { mutableStateOf("Backlog") }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = !listsOpen && !editing && !settingsOpen) { listsOpen = true }
-    val taskPrefixes = listTaskPrefixes(model.lists)
     val list = model.lists.firstOrNull { it.id == model.listId }
     val statusFilter = list?.statusFilter ?: ListStatusFilter.ALL
     val board = list?.viewMode == ListViewMode.BOARD
@@ -177,7 +176,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
                 if (board) {
-                    KanbanBoard(matching, model, taskPrefixes, ::newTask, ::openTask)
+                    KanbanBoard(matching, model, ::newTask, ::openTask)
                 } else {
                     // A scrollable container also lets short and empty lists receive the gesture.
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
@@ -203,7 +202,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                         } else {
                             items(visible, key = { it.id }) { task ->
                                 TaskRow(task, !model.busy, model.completingTaskId == task.id, { model.toggle(task) },
-                                    taskId = if (model.showTaskIds) taskReference(task, taskPrefixes) else null, childCount = childCounts[task.id] ?: 0, expanded = task.id !in collapsedParents,
+                                    childCount = childCounts[task.id] ?: 0, expanded = task.id !in collapsedParents,
                                     collapse = { collapsedParents = if (task.id in collapsedParents) collapsedParents - task.id else collapsedParents + task.id }) { openTask(task) }
                             }
                             if (remainingCompleted > 0) {
@@ -386,7 +385,7 @@ private fun ListPageRow(list: NamedItem, enabled: Boolean, select: () -> Unit) {
 }
 
 @Composable
-fun TaskRow(task: Task, enabled: Boolean, completing: Boolean, toggle: () -> Unit, taskId: String? = null, childCount: Int = 0, expanded: Boolean = true, collapse: (() -> Unit)? = null, compact: Boolean = false, open: () -> Unit) {
+fun TaskRow(task: Task, enabled: Boolean, completing: Boolean, toggle: () -> Unit, childCount: Int = 0, expanded: Boolean = true, collapse: (() -> Unit)? = null, compact: Boolean = false, open: () -> Unit) {
     Column(Modifier.padding(start = if (task.parentId != null && !compact) 20.dp else 0.dp)) {
         Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = open).padding(end = 20.dp).heightIn(min = 68.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = toggle, enabled = enabled, modifier = Modifier.padding(start = 6.dp).semantics { contentDescription = if (completing) "Completing ${task.title}" else if (task.status == "Done") "Reopen ${task.title}" else "Complete ${task.title}" }) {
@@ -394,8 +393,7 @@ fun TaskRow(task: Task, enabled: Boolean, completing: Boolean, toggle: () -> Uni
             }
             Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(task.title, color = if (task.status == "Done" || completing) MutedInk else Ink, textDecoration = if (task.status == "Done" || completing) TextDecoration.LineThrough else null, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (!compact && (taskId != null || childCount > 0 || task.priority != "None" || task.dueDate.isNotBlank())) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (taskId != null) Text(taskId, style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                if (!compact && (childCount > 0 || task.priority != "None" || task.dueDate.isNotBlank())) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (childCount > 0) {
                         SubtaskMark()
                         Text("$childCount", modifier = Modifier.semantics { contentDescription = "$childCount subtasks" }, style = MaterialTheme.typography.bodySmall, color = MutedInk)

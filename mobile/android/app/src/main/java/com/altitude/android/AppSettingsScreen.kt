@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
@@ -173,16 +172,6 @@ private fun GeneralSettings(model: WorkspaceViewModel) {
     SettingsCard {
         SettingValue("Server", model.serverUrl.orEmpty().removeSuffix("/api"))
         OutlinedButton(onClick = model::changeServer, enabled = !model.busy) { Text("Change server") }
-    }
-    SettingsCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text("Task IDs", style = MaterialTheme.typography.titleMedium)
-                Text("Show task reference numbers in lists and task details.", color = SecondaryInk, style = MaterialTheme.typography.bodySmall)
-            }
-            Switch(checked = model.showTaskIds, onCheckedChange = model::setTaskIdsVisible,
-                modifier = Modifier.semantics { contentDescription = "Show task IDs" })
-        }
     }
 }
 
