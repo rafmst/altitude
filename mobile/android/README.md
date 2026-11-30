@@ -1,6 +1,6 @@
 # Altitude for Android
 
-A standalone native Android client built with Kotlin and Jetpack Compose. It connects directly to the Go backend; it has no Tauri, React, WebView, Rust, or Node dependency.
+A standalone native Android client built with Kotlin and Jetpack Compose. It connects directly to the Go backend. Task descriptions embed the same Markdown editor as the web app in a local Android WebView. The rest of the app uses native Compose screens.
 
 ## Run
 
@@ -28,6 +28,8 @@ ALTITUDE_API_URL=https://tasks.example.com/api ./run-android
 Open this `android` directory in Android Studio. Use JDK 17, install Android SDK 35, sync Gradle, and run `app` on an emulator or device (Android 8.0/API 26 or later).
 
 ### Manual builds and local backend testing
+
+Android builds require Node.js 22.12 or newer and npm to bundle the shared Markdown editor. Gradle installs the frontend dependencies when they are missing. The packaged editor runs offline on the device.
 
 From this directory:
 

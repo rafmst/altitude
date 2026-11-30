@@ -9,6 +9,24 @@ val appVersionCode = providers.gradleProperty("ALTITUDE_VERSION_CODE").get().toI
 require(Regex("[0-9]+\\.[0-9]+\\.[0-9]+").matches(appVersionName)) { "ALTITUDE_VERSION_NAME must use major.minor.patch" }
 require(appVersionCode > 0) { "ALTITUDE_VERSION_CODE must be positive" }
 require(apiUrl.startsWith("https://") || apiUrl.startsWith("http://")) { "ALTITUDE_API_URL must be an HTTP(S) URL" }
+val frontendDirectory = rootProject.file("../../frontend")
+val descriptionEditorAssets = layout.buildDirectory.dir("generated/descriptionEditor")
+val installEditorDependencies by tasks.registering(Exec::class) {
+    workingDir(frontendDirectory)
+    commandLine("npm", "ci", "--no-audit", "--no-fund")
+    onlyIf { !frontendDirectory.resolve("node_modules/vite/package.json").isFile }
+}
+val bundleDescriptionEditor by tasks.registering(Exec::class) {
+    dependsOn(installEditorDependencies)
+    workingDir(frontendDirectory)
+    inputs.dir(frontendDirectory.resolve("src"))
+    inputs.files(frontendDirectory.resolve("package-lock.json"), frontendDirectory.resolve("package.json"),
+        frontendDirectory.resolve("scripts/build-android-editor.mjs"))
+    outputs.dir(descriptionEditorAssets)
+    commandLine("node", "scripts/build-android-editor.mjs", descriptionEditorAssets.get().asFile)
+}
+tasks.named("preBuild") { dependsOn(bundleDescriptionEditor) }
+
 android {
     namespace = "com.altitude.android"
     compileSdk = 35
@@ -42,6 +60,7 @@ android {
             matchingFallbacks += listOf("release")
         }
     }
+    sourceSets.getByName("main").assets.srcDir(descriptionEditorAssets)
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
