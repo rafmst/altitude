@@ -13,22 +13,37 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 enum class ListStatusFilter(val label: String, val serverValue: String) {
-    ALL("All statuses", "all"),
+    ALL("All tasks", "all"),
     OPEN("Open tasks", "open"),
-    BACKLOG("Backlog", "open"),
-    IN_PROGRESS("In progress", "open"),
-    DONE("Done", "done");
+    DONE("Completed", "done");
 
     fun matches(status: String) = when (this) {
         ALL -> true
         OPEN -> status != "Done"
-        BACKLOG, IN_PROGRESS, DONE -> status == label
+        DONE -> status == "Done"
     }
 }
 
-data class NamedItem(val id: Int, val name: String, val color: String = "#9271df", val description: String = "", val favorite: Boolean = false, val icon: String = "orbit", val favoritePosition: Int = Int.MAX_VALUE, val statusFilter: ListStatusFilter = ListStatusFilter.ALL)
+enum class ListViewMode(val label: String, val serverValue: String) {
+    LIST("List", "list"),
+    BOARD("Kanban", "board"),
+}
+
+data class NamedItem(
+    val id: Int,
+    val name: String,
+    val color: String = "#9271df",
+    val description: String = "",
+    val favorite: Boolean = false,
+    val icon: String = "orbit",
+    val favoritePosition: Int = Int.MAX_VALUE,
+    val statusFilter: ListStatusFilter = ListStatusFilter.ALL,
+    val viewMode: ListViewMode = ListViewMode.LIST,
+    val taskSort: ListTaskSort = ListTaskSort.CUSTOM,
+    val sortDescending: Boolean = false,
+)
 data class ShortcutList(val list: NamedItem, val workspaceId: Int, val workspaceName: String)
-data class Task(val id: Int, val listId: Int, val title: String, val description: String, val status: String, val priority: String, val dueDate: String, val parentId: Int? = null)
+data class Task(val id: Int, val listId: Int, val title: String, val description: String, val status: String, val priority: String, val dueDate: String, val parentId: Int? = null, val position: Int = id)
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 private fun JSONObject.namedItem() = NamedItem(
     id = getInt("id"),
@@ -38,28 +53,25 @@ private fun JSONObject.namedItem() = NamedItem(
     favorite = optBoolean("is_favorite"),
     icon = optString("icon", "orbit"),
     favoritePosition = optInt("favorite_position", Int.MAX_VALUE),
+    statusFilter = ListStatusFilter.entries.firstOrNull { it.serverValue == optString("status_filter") } ?: ListStatusFilter.ALL,
+    viewMode = ListViewMode.entries.firstOrNull { it.serverValue == optString("view_mode") } ?: ListViewMode.LIST,
+    taskSort = ListTaskSort.entries.firstOrNull { it.serverValue == optString("task_sort") } ?: ListTaskSort.CUSTOM,
+    sortDescending = optBoolean("sort_descending"),
 )
 private fun JSONObject.shortcutList() = ShortcutList(namedItem(), getInt("workspace_id"), getString("workspace_name"))
 
 class WorkspaceViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("server", 0)
-    private val listPreferences = application.getSharedPreferences("list_filters", 0)
     private val appPreferences = application.getSharedPreferences("app_settings", 0)
     var theme by mutableStateOf(AppTheme.entries.firstOrNull {
         it.name == appPreferences.getString("theme", null)
     } ?: AppTheme.LIGHT); private set
-    // Existing Android installs already display task references.
-    var showTaskIds by mutableStateOf(appPreferences.getBoolean("show_task_ids", true)); private set
 
     fun selectTheme(value: AppTheme) {
         theme = value
         appPreferences.edit().putString("theme", value.name).apply()
     }
 
-    fun setTaskIdsVisible(value: Boolean) {
-        showTaskIds = value
-        appPreferences.edit().putBoolean("show_task_ids", value).apply()
-    }
     var serverUrl by mutableStateOf(preferences.getString("url", null)); private set
     var editingServer by mutableStateOf(false); private set
     private val completionSound = CompletionSound(application)
@@ -178,22 +190,10 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         workspaceId = data.optJSONObject("workspace")?.getInt("id")
         workspaces = data.getJSONArray("workspaces").objects().map { it.namedItem() }
         listShortcuts = data.optJSONArray("list_shortcuts")?.objects().orEmpty().map { it.shortcutList() }
-        lists = data.getJSONArray("lists").objects().map { entry ->
-            val list = entry.namedItem()
-            val statusFilter = when (entry.optString("status_filter")) {
-                "open" -> when (listPreferences.getString(listFilterKey(list.id), null)) {
-                    ListStatusFilter.BACKLOG.name -> ListStatusFilter.BACKLOG
-                    ListStatusFilter.IN_PROGRESS.name -> ListStatusFilter.IN_PROGRESS
-                    else -> ListStatusFilter.OPEN
-                }
-                "done" -> ListStatusFilter.DONE
-                else -> ListStatusFilter.ALL
-            }
-            list.copy(statusFilter = statusFilter)
-        }
+        lists = data.getJSONArray("lists").objects().map { it.namedItem() }
         if (lists.none { it.id == listId }) listId = lists.firstOrNull()?.id
         tasks = data.getJSONArray("tasks").objects().map {
-            Task(it.getInt("id"), it.getInt("list_id"), it.getString("title"), it.optString("description"), it.getString("status"), it.getString("priority"), if (it.isNull("due_date")) "" else it.getString("due_date"), if (it.isNull("parent_id")) null else it.getInt("parent_id"))
+            Task(it.getInt("id"), it.getInt("list_id"), it.getString("title"), it.optString("description"), it.getString("status"), it.getString("priority"), if (it.isNull("due_date")) "" else it.getString("due_date"), if (it.isNull("parent_id")) null else it.getInt("parent_id"), it.optInt("position", it.getInt("id")))
         }
     }
     fun refresh() = run(showProgress = false) {
@@ -223,24 +223,28 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         done()
     }
 
-    private fun listFilterKey(id: Int) = "${serverUrl ?: BuildConfig.API_URL}|$userEmail|$workspaceId|$id"
-
-    fun setListStatusFilter(list: NamedItem, filter: ListStatusFilter) = run(showProgress = false) {
-        if (filter == list.statusFilter) return@run
-        val saved = api.request(scope("/lists/${list.id}"), "PATCH",
-            JSONObject().put("status_filter", filter.serverValue))
-        check(saved.optString("status_filter") == filter.serverValue) {
-            "The server needs an update to save list filters."
-        }
-        val localPreference = listPreferences.edit()
-        val key = listFilterKey(list.id)
-        when (filter) {
-            ListStatusFilter.BACKLOG, ListStatusFilter.IN_PROGRESS -> localPreference.putString(key, filter.name)
-            else -> localPreference.remove(key)
-        }
-        localPreference.apply()
-        lists = lists.map { if (it.id == list.id) it.copy(statusFilter = filter) else it }
+    fun setListStatusFilter(list: NamedItem, filter: ListStatusFilter) {
+        if (filter != list.statusFilter) saveListViewSettings(list, JSONObject().put("status_filter", filter.serverValue))
     }
+
+    fun setListViewMode(list: NamedItem, mode: ListViewMode) {
+        if (mode != list.viewMode) saveListViewSettings(list, JSONObject().put("view_mode", mode.serverValue))
+    }
+
+    fun setListTaskSort(list: NamedItem, sort: ListTaskSort) {
+        if (sort != list.taskSort || list.sortDescending) {
+            saveListViewSettings(list, JSONObject().put("task_sort", sort.serverValue).put("sort_descending", false))
+        }
+    }
+
+    private fun saveListViewSettings(list: NamedItem, settings: JSONObject) = run(showProgress = false) {
+        val saved = api.request(scope("/lists/${list.id}"), "PATCH", settings)
+        check(settings.keys().asSequence().all { saved.opt(it) == settings.get(it) }) {
+            "The server needs an update to save list view settings."
+        }
+        lists = lists.map { if (it.id == list.id) saved.namedItem() else it }
+    }
+
     fun createWorkspace(name: String, color: String, done: () -> Unit) = run {
         val created = api.request("/workspaces", "POST", JSONObject().put("name", name.trim()).put("color", color))
         load(created.getInt("id")); done()

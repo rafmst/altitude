@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -23,10 +21,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.painterResource
@@ -43,15 +39,17 @@ import java.time.format.FormatStyle
 @Composable
 fun WorkspaceScreen(model: WorkspaceViewModel) {
     var listsOpen by rememberSaveable(model.serverUrl, model.userEmail) { mutableStateOf(true) }
-    var query by rememberSaveable { mutableStateOf("") }
     var naming by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Task?>(null) }
+    var newTaskStatus by remember { mutableStateOf("Backlog") }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = !listsOpen && !editing && !settingsOpen) { listsOpen = true }
-    val taskPrefixes = listTaskPrefixes(model.lists)
     val list = model.lists.firstOrNull { it.id == model.listId }
     val statusFilter = list?.statusFilter ?: ListStatusFilter.ALL
+    val board = list?.viewMode == ListViewMode.BOARD
+    val taskSort = list?.taskSort ?: ListTaskSort.CUSTOM
+    val descending = list?.sortDescending ?: false
     val accent = listColor(list?.color ?: "#9271df")
     val favorites = model.lists.filter { it.favorite }.sortedBy { it.favoritePosition }
     val tabLists = model.listShortcuts.ifEmpty {
@@ -59,24 +57,38 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
         if (workspace == null) emptyList() else (favorites + model.lists.filterNot { it.favorite }).take(3)
             .map { ShortcutList(it, workspace.id, workspace.name) }
     }
-    var completedLimit by rememberSaveable(model.serverUrl, model.userEmail, model.workspaceId, model.listId, query, statusFilter) { mutableStateOf(24) }
-    val matching = model.tasks.filter {
-        it.listId == model.listId && (it.title.contains(query, true) || it.description.contains(query, true)) &&
-            statusFilter.matches(it.status)
-    }.sortedBy { it.status == "Done" }
-    val remainingCompleted = (matching.count { it.status == "Done" } - completedLimit).coerceAtLeast(0)
+    var completedLimit by rememberSaveable(
+        model.serverUrl, model.userEmail, model.workspaceId, model.listId, statusFilter, board, taskSort, descending,
+    ) { mutableStateOf(24) }
+    val sorted = model.tasks.filter { it.listId == model.listId }.sortedWith(taskSort.comparator(descending))
+    val matching = sorted.filter {
+        if (board) it.parentId == null
+        else statusFilter.matches(it.status)
+    }
+    val remainingCompleted = if (board) 0 else (matching.count { it.status == "Done" } - completedLimit).coerceAtLeast(0)
     var completedSeen = 0
-    val paginated = matching.filter { it.status != "Done" || ++completedSeen <= completedLimit }
+    val paginated = if (board) emptyList() else matching.filter { it.status != "Done" || ++completedSeen <= completedLimit }
     var collapsedParents by remember(model.serverUrl, model.userEmail, model.workspaceId) { mutableStateOf(emptySet<Int>()) }
     val childCounts = model.tasks.groupingBy { it.parentId }.eachCount()
-    val contextParents = model.tasks.filter { candidate ->
-        candidate.listId == model.listId && paginated.any { it.parentId == candidate.id } && paginated.none { it.id == candidate.id }
-    }
+    val paginatedIds = paginated.mapTo(mutableSetOf()) { it.id }
+    val contextParentIds = paginated.mapNotNullTo(mutableSetOf()) { it.parentId }
+    val contextParents = sorted.filter { it.id in contextParentIds && it.id !in paginatedIds }
     val contextual = paginated + contextParents
     val children = contextual.filter { it.parentId != null }.groupBy { it.parentId }
-    val visible = contextual.filter { it.parentId == null || contextual.none { parent -> parent.id == it.parentId } }
+    val contextualIds = contextual.mapTo(mutableSetOf()) { it.id }
+    val visible = contextual.filter { it.parentId !in contextualIds }
         .flatMap { parent -> listOf(parent) + if (parent.id in collapsedParents) emptyList() else children[parent.id].orEmpty() }
-    fun newTask() { model.dismissError(); selected = null; editing = true }
+    fun newTask(status: String = "Backlog") {
+        model.dismissError()
+        selected = null
+        newTaskStatus = status
+        editing = true
+    }
+    fun openTask(task: Task) {
+        model.dismissError()
+        selected = task
+        editing = true
+    }
 
         Scaffold(
             contentWindowInsets = WindowInsets(0),
@@ -99,7 +111,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                     WorkspaceTabs(tabLists, model.listId, listsOpen, !model.busy,
                         openSettings = { model.dismissError(); settingsOpen = true },
                         openLists = { listsOpen = true },
-                        select = { shortcut -> model.openShortcut(shortcut) { listsOpen = false; query = "" } })
+                        select = { shortcut -> model.openShortcut(shortcut) { listsOpen = false } })
                 }
             },
         ) { contentPadding ->
@@ -112,7 +124,6 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                         model.selectList(id)
                         settingsOpen = false
                         listsOpen = false
-                        query = ""
                     },
                     onCreateList = {
                         settingsOpen = false
@@ -124,7 +135,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
         } else if (listsOpen) {
             Surface(color = Sidebar, contentColor = Ink) {
                 ListsPage(model, favorites, Modifier.padding(contentPadding),
-                    select = { id -> model.selectList(id); listsOpen = false; query = "" },
+                    select = { id -> model.selectList(id); listsOpen = false },
                     name = { model.dismissError(); naming = it })
             }
         } else Column(Modifier.fillMaxSize().padding(contentPadding)) {
@@ -132,36 +143,30 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                 Row(Modifier.weight(1f).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     ListMark(accent, Modifier.size(17.dp), list?.icon ?: "orbit")
                     Spacer(Modifier.width(6.dp))
-                    Text(list?.name ?: "Your lists", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        list?.name ?: "Your lists",
+                        modifier = Modifier.weight(1f, fill = false),
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (list != null) key(list.id) { ListSettingsButton(!model.busy) }
                 }
-                SmallIconButton(R.drawable.gravity_arrow_rotate_right, "Refresh workspace", !model.busy, model::refresh)
+                if (list != null) key(list.id) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (!board) ListFilterButton(list, model)
+                        ListViewButton(list, model)
+                    }
+                }
             }
             HorizontalDivider(color = Border)
             if (list != null) {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (list.description.isNotBlank()) Text(list.description, style = MaterialTheme.typography.bodySmall, color = MutedInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    SearchField(query) { query = it }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Tasks", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                         Text("${matching.size}", Modifier.padding(start = 8.dp), color = MutedInk, style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.weight(1f))
-                        var filterOpen by remember { mutableStateOf(false) }
-                        Box {
-                            Surface(shape = RoundedCornerShape(6.dp), color = Sidebar, border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
-                                Row(Modifier.clickable(enabled = !model.busy) { filterOpen = true }.heightIn(min = 40.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(statusFilter.label, style = MaterialTheme.typography.bodySmall)
-                                    Icon(painterResource(R.drawable.gravity_chevron_down), null, Modifier.padding(start = 4.dp).size(16.dp))
-                                }
-                            }
-                            DropdownMenu(filterOpen, { filterOpen = false }, containerColor = AppSurface) {
-                                ListStatusFilter.entries.forEach { filter ->
-                                    DropdownMenuItem(text = { Text(filter.label) }, enabled = !model.busy, onClick = {
-                                        filterOpen = false
-                                        model.setListStatusFilter(list, filter)
-                                    })
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -170,40 +175,44 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                 onRefresh = { if (!editing && naming == null) model.refresh() },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
-                // A scrollable container also lets short and empty lists receive the gesture.
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
-                    if (list == null) {
-                        item {
-                            Box(Modifier.fillParentMaxSize()) {
-                                EmptyWorkspace(if (model.workspaceId == null) "Make space for your ideas" else "Your workspace, your way",
-                                    if (model.workspaceId == null) "Start with a workspace for your lists and tasks." else "Create a list to bring your tasks together.",
-                                    if (model.workspaceId == null) null else "Create list", !model.busy) {
-                                    model.dismissError()
-                                    naming = "list"
+                if (board) {
+                    KanbanBoard(matching, model, ::newTask, ::openTask)
+                } else {
+                    // A scrollable container also lets short and empty lists receive the gesture.
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+                        if (list == null) {
+                            item {
+                                Box(Modifier.fillParentMaxSize()) {
+                                    EmptyWorkspace(if (model.workspaceId == null) "Make space for your ideas" else "Your workspace, your way",
+                                        if (model.workspaceId == null) "Start with a workspace for your lists and tasks." else "Create a list to bring your tasks together.",
+                                        if (model.workspaceId == null) null else "Create list", !model.busy) {
+                                        model.dismissError()
+                                        naming = "list"
+                                    }
                                 }
                             }
-                        }
-                    } else if (visible.isEmpty()) {
-                        item {
-                            Box(Modifier.fillParentMaxSize()) {
-                                EmptyWorkspace(if (query.isNotBlank() || statusFilter != ListStatusFilter.ALL) "No matching tasks" else "A little room to think",
-                                    if (query.isNotBlank() || statusFilter != ListStatusFilter.ALL) "Try another search or status." else "Add your first task to ${list.name}.",
-                                    null, !model.busy) { newTask() }
+                        } else if (visible.isEmpty()) {
+                            item {
+                                Box(Modifier.fillParentMaxSize()) {
+                                    EmptyWorkspace(if (statusFilter != ListStatusFilter.ALL) "No matching tasks" else "A little room to think",
+                                        if (statusFilter != ListStatusFilter.ALL) "Try another status." else "Add your first task to ${list.name}.",
+                                        null, !model.busy) { newTask() }
+                                }
                             }
-                        }
-                    } else {
-                        items(visible, key = { it.id }) { task ->
-                            TaskRow(task, !model.busy, model.completingTaskId == task.id, { model.toggle(task) },
-                                taskId = if (model.showTaskIds) taskReference(task, taskPrefixes) else null, childCount = childCounts[task.id] ?: 0, expanded = task.id !in collapsedParents,
-                                collapse = { collapsedParents = if (task.id in collapsedParents) collapsedParents - task.id else collapsedParents + task.id }) { model.dismissError(); selected = task; editing = true }
-                        }
-                        if (remainingCompleted > 0) {
-                            item(key = "load-completed") {
-                                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    OutlinedButton(onClick = { completedLimit += 24 }) {
-                                        Text("Load ${minOf(24, remainingCompleted)} more completed tasks")
+                        } else {
+                            items(visible, key = { it.id }) { task ->
+                                TaskRow(task, !model.busy, model.completingTaskId == task.id, { model.toggle(task) },
+                                    childCount = childCounts[task.id] ?: 0, expanded = task.id !in collapsedParents,
+                                    collapse = { collapsedParents = if (task.id in collapsedParents) collapsedParents - task.id else collapsedParents + task.id }) { openTask(task) }
+                            }
+                            if (remainingCompleted > 0) {
+                                item(key = "load-completed") {
+                                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        OutlinedButton(onClick = { completedLimit += 24 }) {
+                                            Text("Load ${minOf(24, remainingCompleted)} more completed tasks")
+                                        }
+                                        Text("$remainingCompleted remaining", style = MaterialTheme.typography.bodySmall, color = MutedInk)
                                     }
-                                    Text("$remainingCompleted remaining", style = MaterialTheme.typography.bodySmall, color = MutedInk)
                                 }
                             }
                         }
@@ -217,7 +226,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
         "list" -> NewListDialog(model) { naming = null }
     }
     if (editing) key(selected?.id) {
-        if (selected == null) NewTaskDialog(model) { editing = false }
+        if (selected == null) NewTaskDialog(model, newTaskStatus) { editing = false }
         else TaskEditor(model, selected, openTask = { selected = it }) { editing = false }
     }
 }
@@ -376,21 +385,7 @@ private fun ListPageRow(list: NamedItem, enabled: Boolean, select: () -> Unit) {
 }
 
 @Composable
-private fun SearchField(value: String, change: (String) -> Unit) {
-    Surface(color = AppSurface, shape = RoundedCornerShape(6.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.gravity_magnifier), null, Modifier.size(18.dp), tint = MutedInk)
-            BasicTextField(value, change, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.weight(1f).padding(horizontal = 9.dp, vertical = 12.dp), singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink), cursorBrush = SolidColor(Ink), decorationBox = { field ->
-                if (value.isEmpty()) Text("Search tasks…", color = MutedInk, style = MaterialTheme.typography.bodyMedium)
-                field()
-            })
-            if (value.isNotEmpty()) SmallIconButton(R.drawable.gravity_xmark, "Clear search") { change("") }
-        }
-    }
-}
-
-@Composable
-fun TaskRow(task: Task, enabled: Boolean, completing: Boolean, toggle: () -> Unit, taskId: String? = null, childCount: Int = 0, expanded: Boolean = true, collapse: (() -> Unit)? = null, compact: Boolean = false, open: () -> Unit) {
+fun TaskRow(task: Task, enabled: Boolean, completing: Boolean, toggle: () -> Unit, childCount: Int = 0, expanded: Boolean = true, collapse: (() -> Unit)? = null, compact: Boolean = false, open: () -> Unit) {
     Column(Modifier.padding(start = if (task.parentId != null && !compact) 20.dp else 0.dp)) {
         Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = open).padding(end = 20.dp).heightIn(min = 68.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = toggle, enabled = enabled, modifier = Modifier.padding(start = 6.dp).semantics { contentDescription = if (completing) "Completing ${task.title}" else if (task.status == "Done") "Reopen ${task.title}" else "Complete ${task.title}" }) {
@@ -398,8 +393,7 @@ fun TaskRow(task: Task, enabled: Boolean, completing: Boolean, toggle: () -> Uni
             }
             Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(task.title, color = if (task.status == "Done" || completing) MutedInk else Ink, textDecoration = if (task.status == "Done" || completing) TextDecoration.LineThrough else null, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (!compact && (taskId != null || childCount > 0 || task.priority != "None" || task.dueDate.isNotBlank())) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (taskId != null) Text(taskId, style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                if (!compact && (childCount > 0 || task.priority != "None" || task.dueDate.isNotBlank())) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (childCount > 0) {
                         SubtaskMark()
                         Text("$childCount", modifier = Modifier.semantics { contentDescription = "$childCount subtasks" }, style = MaterialTheme.typography.bodySmall, color = MutedInk)

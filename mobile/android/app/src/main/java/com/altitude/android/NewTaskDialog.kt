@@ -30,7 +30,7 @@ import androidx.compose.ui.window.PopupProperties
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewTaskDialog(model: WorkspaceViewModel, close: () -> Unit) {
+fun NewTaskDialog(model: WorkspaceViewModel, status: String, close: () -> Unit) {
     val listId = remember { model.listId } ?: return
     val accent = MaterialTheme.colorScheme.primary
     var title by remember { mutableStateOf("") }
@@ -42,7 +42,7 @@ fun NewTaskDialog(model: WorkspaceViewModel, close: () -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
     fun save() {
         if (!model.busy && title.isNotBlank()) {
-            model.saveTask(null, title, "", "Backlog", priority, due?.toString().orEmpty(), listId, close)
+            model.saveTask(null, title, "", status, priority, due?.toString().orEmpty(), listId, close)
         }
     }
     fun dismiss() {
