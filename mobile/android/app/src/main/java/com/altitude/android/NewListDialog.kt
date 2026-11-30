@@ -84,22 +84,27 @@ private val repeatedDashes = Regex("-+")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun NewListDialog(model: WorkspaceViewModel, close: () -> Unit) {
-    var icon by rememberSaveable { mutableStateOf(listIcons.random().first) }
-    var color by rememberSaveable { mutableStateOf(listColors.random().second) }
+fun ListDialog(model: WorkspaceViewModel, list: NamedItem? = null, close: () -> Unit) {
+    var icon by rememberSaveable { mutableStateOf(list?.icon ?: listIcons.random().first) }
+    var color by rememberSaveable { mutableStateOf(list?.color ?: listColors.random().second) }
+    var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     val accent = listColor(color)
     val enabled = !model.busy
     val controlShape = RoundedCornerShape(6.dp)
     val labelStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp)
 
     CreateItemDialog(
-        title = "New list",
+        title = if (list == null) "New list" else "Edit list",
         description = "Give your list a name and a little personality.",
         placeholder = "e.g. next-steps",
-        actionLabel = "Create list",
+        actionLabel = if (list == null) "Create list" else "Save list",
         enabled = enabled,
-        error = model.error,
+        error = model.error.takeUnless { confirmingDelete },
         close = close,
+        initialList = list,
+        onDelete = if (list == null) null else {
+            { model.dismissError(); confirmingDelete = true }
+        },
         formatName = { name ->
             name.lowercase()
                 .replace(whitespace, "-")
@@ -107,13 +112,16 @@ fun NewListDialog(model: WorkspaceViewModel, close: () -> Unit) {
                 .replace(repeatedDashes, "-")
                 .trim('-')
         },
-        onCreate = { model.createList(it, icon, color, close) },
+        onSubmit = { name, description ->
+            if (list == null) model.createList(name, icon, color, close)
+            else model.updateList(list.id, name, description, icon, color, close)
+        },
     ) {
         Spacer(Modifier.height(18.dp))
         Text("Icon", style = labelStyle, color = SecondaryInk)
         Spacer(Modifier.height(9.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val columns = ((maxWidth.value + 5) / 41).toInt().coerceIn(1, 8)
+            val columns = ((maxWidth.value + 5) / 37).toInt().coerceIn(1, 8)
             Column(
                 Modifier.fillMaxWidth().selectableGroup(),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -142,6 +150,31 @@ fun NewListDialog(model: WorkspaceViewModel, close: () -> Unit) {
 
         CreationColorPicker(color, enabled) { color = it }
     }
+
+    if (list != null && confirmingDelete) {
+        val cancel = {
+            confirmingDelete = false
+            model.dismissError()
+        }
+        AlertDialog(
+            onDismissRequest = { if (enabled) cancel() },
+            title = { Text("Delete list?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("“${list.name}” and all its tasks will be permanently deleted.")
+                    model.error?.let { SettingsFeedback(it, isError = true) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { model.deleteList(list.id, close) },
+                    enabled = enabled,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text(if (enabled) "Delete list" else "Deleting…") }
+            },
+            dismissButton = { TextButton(onClick = cancel, enabled = enabled) { Text("Cancel") } },
+        )
+    }
 }
 
 @Composable
@@ -156,7 +189,7 @@ fun NewWorkspaceDialog(model: WorkspaceViewModel, close: () -> Unit) {
         error = model.error,
         close = close,
         formatName = { it.trim() },
-        onCreate = { model.createWorkspace(it, color, close) },
+        onSubmit = { name, _ -> model.createWorkspace(name, color, close) },
     ) {
         CreationColorPicker(color, !model.busy) { color = it }
     }
@@ -201,12 +234,15 @@ private fun CreateItemDialog(
     error: String?,
     close: () -> Unit,
     formatName: (String) -> String,
-    onCreate: (String) -> Unit,
+    onSubmit: (String, String) -> Unit,
+    initialList: NamedItem? = null,
+    onDelete: (() -> Unit)? = null,
     appearance: @Composable () -> Unit = {},
 ) {
-    var name by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf(initialList?.name.orEmpty()) }
+    var listDescription by rememberSaveable { mutableStateOf(initialList?.description.orEmpty()) }
     var nameFocused by remember { mutableStateOf(false) }
-    val formattedName = formatName(name)
+    val formattedName = if (name == initialList?.name) name else formatName(name)
     val controlShape = RoundedCornerShape(6.dp)
     val labelStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp)
 
@@ -215,7 +251,7 @@ private fun CreateItemDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         val nameFocus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { nameFocus.requestFocus() }
+        if (initialList == null) LaunchedEffect(Unit) { nameFocus.requestFocus() }
         val view = LocalView.current
         SideEffect {
             (view.parent as? DialogWindowProvider)?.window?.apply {
@@ -225,7 +261,7 @@ private fun CreateItemDialog(
         }
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), contentAlignment = Alignment.Center) {
             Surface(
-                Modifier.widthIn(max = 400.dp).fillMaxWidth(),
+                Modifier.widthIn(max = if (initialList == null) 400.dp else 500.dp).fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 color = AppSurface,
                 border = BorderStroke(1.dp, Border),
@@ -235,7 +271,7 @@ private fun CreateItemDialog(
                     Text(
                         title,
                         Modifier.semantics { heading() },
-                        fontSize = 16.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                     )
                     Spacer(Modifier.height(8.dp))
@@ -272,6 +308,38 @@ private fun CreateItemDialog(
                         },
                     )
 
+                    if (initialList != null) {
+                        var descriptionFocused by remember { mutableStateOf(false) }
+                        Spacer(Modifier.height(14.dp))
+                        Text("Description", style = labelStyle, color = SecondaryInk)
+                        Spacer(Modifier.height(6.dp))
+                        BasicTextField(
+                            value = listDescription,
+                            onValueChange = { listDescription = it.take(2000) },
+                            modifier = Modifier.fillMaxWidth()
+                                .onFocusChanged { descriptionFocused = it.isFocused }
+                                .semantics { contentDescription = "Description" },
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink),
+                            cursorBrush = SolidColor(Ink),
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                            enabled = enabled,
+                            minLines = 4,
+                            maxLines = 6,
+                            decorationBox = { field ->
+                                Box(
+                                    Modifier.fillMaxWidth().heightIn(min = 84.dp)
+                                        .border(1.dp, if (descriptionFocused) SecondaryInk else Border, controlShape)
+                                        .padding(8.dp),
+                                ) {
+                                    if (listDescription.isEmpty()) {
+                                        Text("What is this space for?", style = MaterialTheme.typography.bodyMedium, color = MutedInk)
+                                    }
+                                    field()
+                                }
+                            },
+                        )
+                    }
+
                     appearance()
                     error?.let {
                         Spacer(Modifier.height(8.dp))
@@ -280,7 +348,7 @@ private fun CreateItemDialog(
 
                     Spacer(Modifier.height(18.dp))
                     OutlinedButton(
-                        onClick = { onCreate(formattedName) },
+                        onClick = { onSubmit(formattedName, listDescription) },
                         enabled = enabled && formattedName.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                         shape = controlShape,
@@ -292,18 +360,25 @@ private fun CreateItemDialog(
                         border = BorderStroke(1.dp, Border),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(if (enabled) actionLabel else "Saving…", style = labelStyle)
                             DesktopSubmitArrow()
                         }
                     }
-                    TextButton(
-                        onClick = close,
-                        enabled = enabled,
-                        modifier = Modifier.align(Alignment.End),
-                        colors = ButtonDefaults.textButtonColors(contentColor = SecondaryInk),
-                    ) {
-                        Text("Cancel", style = labelStyle)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        if (onDelete != null) {
+                            TextButton(
+                                onClick = onDelete,
+                                enabled = enabled,
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            ) { Text("Delete list", style = labelStyle) }
+                            Spacer(Modifier.weight(1f))
+                        }
+                        TextButton(
+                            onClick = close,
+                            enabled = enabled,
+                            colors = ButtonDefaults.textButtonColors(contentColor = SecondaryInk),
+                        ) { Text("Cancel", style = labelStyle) }
                     }
                 }
             }

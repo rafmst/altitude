@@ -68,17 +68,6 @@ enum class ListTaskSort(
 }
 
 @Composable
-internal fun ListSettingsButton(enabled: Boolean) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        SmallIconButton(R.drawable.list_settings, "List settings", enabled) { expanded = true }
-        DropdownMenu(expanded, { expanded = false }, containerColor = AppSurface) {
-            Spacer(Modifier.size(width = 144.dp, height = 32.dp))
-        }
-    }
-}
-
-@Composable
 internal fun ListFilterButton(list: NamedItem, model: WorkspaceViewModel) {
     ListOptionsButton(
         label = if (list.statusFilter == ListStatusFilter.ALL) "Filters" else list.statusFilter.label,
