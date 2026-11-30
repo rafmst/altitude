@@ -399,10 +399,10 @@ fun TaskRow(task: Task, enabled: Boolean, completing: Boolean, toggle: () -> Uni
     Column(Modifier.padding(start = if (task.parentId != null && !compact) 16.dp else 0.dp)) {
         Row(
             Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = open)
-                .padding(end = 12.dp).heightIn(min = 48.dp),
+                .padding(end = if (compact) 0.dp else 12.dp).heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = toggle, enabled = enabled, modifier = Modifier.padding(start = 6.dp).semantics { contentDescription = if (completing) "Completing ${task.title}" else if (task.status == "Done") "Reopen ${task.title}" else "Complete ${task.title}" }) {
+            IconButton(onClick = toggle, enabled = enabled, modifier = Modifier.padding(start = if (compact) 0.dp else 6.dp).semantics { contentDescription = if (completing) "Completing ${task.title}" else if (task.status == "Done") "Reopen ${task.title}" else "Complete ${task.title}" }) {
                 StatusMark(if (completing) "Done" else task.status, completing)
             }
             Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -428,7 +428,7 @@ fun TaskRow(task: Task, enabled: Boolean, completing: Boolean, toggle: () -> Uni
                 if (expanded) R.drawable.gravity_chevron_down else R.drawable.gravity_chevron_right,
                 "${if (expanded) "Hide" else "Show"} subtasks: ${task.title}", enabled, collapse)
         }
-        HorizontalDivider(Modifier.padding(start = 54.dp), color = Border.copy(alpha = .65f))
+        HorizontalDivider(Modifier.padding(start = if (compact) 0.dp else 54.dp), color = Border.copy(alpha = .65f))
     }
 }
 

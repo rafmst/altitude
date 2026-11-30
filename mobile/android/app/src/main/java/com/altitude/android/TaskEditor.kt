@@ -1,24 +1,18 @@
 package com.altitude.android
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -31,11 +25,9 @@ fun TaskEditor(model: WorkspaceViewModel, task: Task?, openTask: (Task) -> Unit,
     var description by remember { mutableStateOf(task?.description ?: "") }
     var status by remember { mutableStateOf(task?.status ?: "Backlog") }
     var priority by remember { mutableStateOf(task?.priority ?: "None") }
-    var due by remember { mutableStateOf(task?.dueDate ?: "") }
+    var due by remember { mutableStateOf(task?.dueDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }
     var parent by remember { mutableStateOf(initialParent) }
     var newSubtask by remember { mutableStateOf(false) }
-    var subtaskTitle by remember { mutableStateOf("") }
-    var subtaskCompleted by remember { mutableStateOf(false) }
     var navigationError by remember { mutableStateOf<String?>(null) }
     val parentTask = task?.parentId?.let { id -> model.tasks.firstOrNull { it.id == id } }
     val subtasks = task?.let { parentTask ->
@@ -43,22 +35,22 @@ fun TaskEditor(model: WorkspaceViewModel, task: Task?, openTask: (Task) -> Unit,
     }.orEmpty()
     var discard by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    val statuses = listOf("Backlog", "In progress", "Done")
+    var menuOpen by remember { mutableStateOf(false) }
+    var moveOpen by remember { mutableStateOf(false) }
+    val dueValue = due?.toString().orEmpty()
+    val reference = remember(task, model.lists) { task?.let { taskReference(it, model.lists) } }
     val changed = title != (task?.title ?: "") || description != (task?.description ?: "") ||
         status != (task?.status ?: "Backlog") || priority != (task?.priority ?: "None") ||
-        due != (task?.dueDate ?: "") || parent != initialParent
-    val hasSubtaskDraft = subtaskTitle.isNotBlank() || subtaskCompleted
-    val validDate = due.isBlank() || runCatching { LocalDate.parse(due).toString() == due }.getOrDefault(false)
-    val canSave = title.isNotBlank() && validDate && !hasSubtaskDraft
+        dueValue != (task?.dueDate ?: "") || parent != initialParent
+    val canSave = title.isNotBlank()
     fun save(done: () -> Unit) {
         navigationError = null
-        model.saveTask(task, title, description, status, priority, due, parent, done)
+        model.saveTask(task, title, description, status, priority, dueValue, parent, done)
     }
     fun navigate(target: Task) {
         if (model.busy) return
         if (!canSave) {
-            navigationError = if (hasSubtaskDraft) "Finish or cancel the subtask edit first."
-            else "Enter a title and a valid due date before opening another task."
+            navigationError = "Enter a title before opening another task."
             return
         }
         navigationError = null
@@ -68,29 +60,51 @@ fun TaskEditor(model: WorkspaceViewModel, task: Task?, openTask: (Task) -> Unit,
     }
     fun dismiss() {
         if (!model.busy) {
-            if (changed || hasSubtaskDraft) discard = true else close()
+            if (changed) discard = true else close()
         }
-    }
-    fun resetSubtaskEdit(keepCreating: Boolean = false) {
-        newSubtask = keepCreating
-        subtaskTitle = ""
-        subtaskCompleted = false
-        navigationError = null
     }
     Dialog(onDismissRequest = { dismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, decorFitsSystemWindows = false)) {
         BackHandler { dismiss() }
-        Surface(Modifier.fillMaxSize(), color = AppSurface) {
+        Surface(Modifier.fillMaxSize(), color = Sidebar, contentColor = Ink) {
             Column(Modifier.safeDrawingPadding().imePadding()) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (task == null) "New task" else "Task details", style = MaterialTheme.typography.bodyMedium)
+                        if (reference != null) {
+                            Text(" / $reference", color = MutedInk, style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (changed || task == null) {
+                        TextButton(onClick = { save(close) }, enabled = !model.busy && canSave) {
+                            Text("Save")
+                        }
+                    }
+                    if (task != null) Box {
+                        SmallIconButton(R.drawable.task_ellipsis, "Task actions", !model.busy) { menuOpen = true }
+                        DropdownMenu(menuOpen, { menuOpen = false }, containerColor = AppSurface) {
+                            if (task.parentId == null) DropdownMenuItem(
+                                text = { Text("Move to list") },
+                                onClick = { menuOpen = false; moveOpen = true },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(if (task.parentId == null) "Delete task" else "Delete subtask",
+                                        color = MaterialTheme.colorScheme.error)
+                                },
+                                onClick = { menuOpen = false; model.dismissError(); deleting = true },
+                            )
+                        }
+                    }
                     SmallIconButton(R.drawable.gravity_xmark, "Close task", !model.busy) { dismiss() }
-                    Text(if (task == null) "New task" else "Task", Modifier.weight(1f), color = SecondaryInk, style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = { save(close) }, enabled = !model.busy && canSave, modifier = Modifier.padding(end = 8.dp)) { Text(if (model.busy) "Saving…" else "Save") }
                 }
-                HorizontalDivider(color = Border)
                 if (model.busy) LoadingBar()
-                if (!deleting) model.error?.let { ErrorBanner(it, model::dismissError) }
+                if (!deleting && !newSubtask) model.error?.let { ErrorBanner(it, model::dismissError) }
                 navigationError?.let { ErrorBanner(it) { navigationError = null } }
-                LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyColumn(contentPadding = PaddingValues(start = 14.dp, top = 4.dp, end = 14.dp, bottom = 24.dp)) {
                     if (parentTask != null) item {
                         TextButton(onClick = { navigate(parentTask) }, enabled = !model.busy) {
                             SubtaskMark()
@@ -98,75 +112,104 @@ fun TaskEditor(model: WorkspaceViewModel, task: Task?, openTask: (Task) -> Unit,
                         }
                     }
                     item {
-                        BasicTextField(title, { title = it }, enabled = !model.busy,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), textStyle = MaterialTheme.typography.headlineMedium.copy(color = Ink), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), decorationBox = { field ->
-                            if (title.isBlank()) Text("Task title", style = MaterialTheme.typography.headlineMedium, color = MutedInk)
-                            field()
-                        })
+                        var focused by remember { mutableStateOf(false) }
+                        val shape = RoundedCornerShape(7.dp)
+                        Surface(
+                            Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                            shape = shape,
+                            color = AppSurface,
+                            border = BorderStroke(1.dp, if (focused) MutedInk else Border),
+                        ) {
+                            TaskDetailField(
+                                value = title,
+                                onChange = { if (it.length <= 240) title = it },
+                                label = "Task title",
+                                placeholder = "Task title",
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp).onFocusChanged { focused = it.isFocused },
+                                enabled = !model.busy,
+                                singleLine = true,
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal),
+                            )
+                        }
                     }
-                    item { StatusBadge(status) }
-                    item { HorizontalDivider(color = Border) }
-                    item { Choice("List", model.lists.map { it.name }, model.lists.indexOfFirst { it.id == parent }, !model.busy && task?.parentId == null) { parent = model.lists[it].id } }
-                    item { Choice("Status", statuses, statuses.indexOf(status), !model.busy) { status = statuses[it] } }
-                    item { PriorityControl(priority, !model.busy) { priority = it } }
                     item {
-                        OutlinedTextField(due, { due = it }, label = { Text("Due date") }, placeholder = { Text("YYYY-MM-DD") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !model.busy, isError = !validDate, supportingText = { if (!validDate) Text("Use a valid date: YYYY-MM-DD") else Text("Optional") })
+                        TaskProperties(
+                            status, priority, due, enabled = !model.busy,
+                            onStatus = { status = it }, onPriority = { priority = it }, onDue = { due = it },
+                        )
                     }
                     if (task != null && task.parentId == null) {
-                        item { Text("Subtasks", style = MaterialTheme.typography.labelLarge, color = SecondaryInk) }
+                        item {
+                            Surface(color = AppSurface, shape = RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp)) {
+                                Text("Subtasks", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
+                                    style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                         items(subtasks, key = { it.id }) { child ->
-                            TaskRow(
-                                child, !model.busy, model.completingTaskId == child.id,
-                                { model.toggle(child) }, compact = true,
-                            ) { navigate(child) }
+                            Surface(color = AppSurface) {
+                                Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                                    TaskRow(
+                                        child, !model.busy, model.completingTaskId == child.id,
+                                        { model.toggle(child) }, compact = true,
+                                    ) { navigate(child) }
+                                }
+                            }
                         }
                         item(key = "subtask-composer") {
-                            if (newSubtask) {
-                                fun create(next: Boolean) {
-                                    model.createSubtask(task, subtaskTitle, subtaskCompleted) {
-                                        resetSubtaskEdit(keepCreating = next)
+                            Surface(
+                                Modifier.fillMaxWidth().padding(bottom = 18.dp),
+                                color = AppSurface,
+                                shape = RoundedCornerShape(bottomStart = 7.dp, bottomEnd = 7.dp),
+                            ) {
+                                Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
+                                    TextButton(
+                                        onClick = {
+                                            model.dismissError()
+                                            newSubtask = true
+                                        },
+                                        enabled = !model.busy,
+                                        contentPadding = PaddingValues(horizontal = 6.dp),
+                                        colors = ButtonDefaults.textButtonColors(contentColor = SecondaryInk),
+                                    ) {
+                                        SquarePlusIcon(SecondaryInk, Modifier.size(16.dp))
+                                        Text("New subtask", Modifier.padding(start = 8.dp))
                                     }
-                                }
-                                SubtaskTitleField(
-                                    title = subtaskTitle,
-                                    enabled = !model.busy,
-                                    completed = subtaskCompleted,
-                                    onToggle = { subtaskCompleted = !subtaskCompleted },
-                                    onTitleChange = { subtaskTitle = it },
-                                    cancel = { resetSubtaskEdit() },
-                                    submitNext = { create(true) },
-                                    submit = { create(false) },
-                                )
-                            } else {
-                                TextButton(
-                                    onClick = { newSubtask = true },
-                                    enabled = !model.busy,
-                                ) {
-                                    Icon(painterResource(R.drawable.gravity_plus), null, Modifier.size(18.dp))
-                                    Text("New subtask", Modifier.padding(start = 6.dp))
                                 }
                             }
                         }
                     }
-                    item { HorizontalDivider(color = Border) }
                     item {
-                        Text("Description", style = MaterialTheme.typography.labelLarge, color = SecondaryInk)
-                        BasicTextField(description, { description = it }, enabled = !model.busy,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink), modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(top = 14.dp), decorationBox = { field ->
-                            if (description.isEmpty()) Text("Add a description…", color = MutedInk, style = MaterialTheme.typography.bodyLarge)
-                            field()
-                        })
-                    }
-                    if (task != null) item {
-                        TextButton(
-                            enabled = !model.busy,
-                            onClick = { model.dismissError(); deleting = true },
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        ) { Text(if (task.parentId == null) "Delete task" else "Delete subtask") }
+                        Surface(Modifier.fillMaxWidth(), color = AppSurface, shape = RoundedCornerShape(7.dp)) {
+                            Column(Modifier.padding(16.dp)) {
+                                TaskPropertyLabel(R.drawable.task_description, "Description")
+                                TaskDetailField(
+                                    value = description,
+                                    onChange = { description = it },
+                                    label = "Description",
+                                    placeholder = "Add a little more detail…",
+                                    modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 16.dp).heightIn(min = 95.dp),
+                                    enabled = !model.busy,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
+        if (moveOpen) AlertDialog(
+            onDismissRequest = { moveOpen = false },
+            containerColor = AppSurface,
+            title = { Text("Move to list") },
+            text = {
+                Choice("List", model.lists.map { it.name }, model.lists.indexOfFirst { it.id == parent }) {
+                    parent = model.lists[it].id
+                    moveOpen = false
+                }
+            },
+            confirmButton = { TextButton(onClick = { moveOpen = false }) { Text("Cancel") } },
+        )
         if (discard) AlertDialog(
             onDismissRequest = { discard = false },
             containerColor = AppSurface,
@@ -204,53 +247,10 @@ fun TaskEditor(model: WorkspaceViewModel, task: Task?, openTask: (Task) -> Unit,
             )
         }
     }
-}
-
-@Composable
-private fun SubtaskTitleField(
-    title: String,
-    enabled: Boolean,
-    onTitleChange: (String) -> Unit,
-    cancel: () -> Unit,
-    completed: Boolean = false,
-    onToggle: () -> Unit,
-    submitNext: () -> Unit,
-    submit: () -> Unit,
-) {
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    val canSubmit = enabled && title.isNotBlank()
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onToggle, enabled = enabled, modifier = Modifier.semantics {
-                contentDescription = if (completed) "Reopen draft subtask" else "Complete draft subtask"
-            }) {
-                StatusMark(if (completed) "Done" else "Backlog")
-            }
-            OutlinedTextField(
-                title,
-                { if (it.length <= 240) onTitleChange(it) },
-                modifier = Modifier.weight(1f).focusRequester(focus),
-                label = { Text("Subtask title") },
-                singleLine = true,
-                readOnly = !enabled,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                    imeAction = ImeAction.Next,
-                ),
-                keyboardActions = KeyboardActions(
-                    onDone = { if (canSubmit) submit() },
-                    onNext = { if (canSubmit) submitNext() },
-                ),
-            )
+    if (newSubtask && task != null) {
+        NewTaskDialog(model, status = "Backlog", parentTask = task) {
+            model.dismissError()
+            newSubtask = false
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = cancel, enabled = enabled) { Text("Cancel") }
-            TextButton(onClick = submit, enabled = canSubmit) { Text("Add") }
-        }
-    }
-    LaunchedEffect(Unit) {
-        focus.requestFocus()
-        keyboard?.show()
     }
 }

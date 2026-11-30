@@ -18,23 +18,33 @@ import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
 
-/** Anchor above the whole new-task card, without taking focus from its title input. */
+/** Anchor the calendar near its control, preferring the space above it. */
 @Composable
-fun DueDatePopup(value: LocalDate?, accent: Color, dismiss: () -> Unit, select: (LocalDate?) -> Unit) {
+fun DueDatePopup(
+    value: LocalDate?,
+    accent: Color,
+    dismiss: () -> Unit,
+    focusable: Boolean = false,
+    select: (LocalDate?) -> Unit,
+) {
     val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
     val position = remember(gap) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
                 val x = (anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2)
                     .coerceIn(gap, (windowSize.width - popupContentSize.width - gap).coerceAtLeast(gap))
-                return IntOffset(x, (anchorBounds.top - popupContentSize.height - gap).coerceAtLeast(gap))
+                val above = anchorBounds.top - popupContentSize.height - gap
+                val below = anchorBounds.bottom + gap
+                val bottomLimit = (windowSize.height - popupContentSize.height - gap).coerceAtLeast(gap)
+                val y = if (above >= gap) above else below.coerceIn(gap, bottomLimit)
+                return IntOffset(x, y)
             }
         }
     }
     val locale = Locale.getDefault()
     val firstDay = WeekFields.of(locale).firstDayOfWeek
     var month by remember { mutableStateOf((value ?: LocalDate.now()).withDayOfMonth(1)) }
-    Popup(popupPositionProvider = position, onDismissRequest = dismiss, properties = PopupProperties(focusable = false)) {
+    Popup(popupPositionProvider = position, onDismissRequest = dismiss, properties = PopupProperties(focusable = focusable)) {
         Surface(shape = RoundedCornerShape(12.dp), color = AppSurface, shadowElevation = 8.dp, border = BorderStroke(1.dp, Border)) {
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                 Column(Modifier.width(300.dp).padding(10.dp)) {

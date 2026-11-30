@@ -303,12 +303,12 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
         done()
     }
-    fun createSubtask(parent: Task, title: String, completed: Boolean, done: () -> Unit) = run(showProgress = false) {
+    fun createSubtask(parent: Task, title: String, done: () -> Unit) = run(showProgress = false) {
         require(parent.parentId == null) { "Subtasks cannot have children." }
         require(title.isNotBlank()) { "Enter a subtask title." }
         val created = api.request(scope("/tasks"), "POST", JSONObject()
             .put("list_id", parent.listId).put("parent_id", parent.id).put("title", title.trim())
-            .put("status", if (completed) "Done" else "Backlog")).task()
+            .put("status", "Backlog")).task()
         check(created.parentId == parent.id) {
             "The server needs an update to support subtasks."
         }
