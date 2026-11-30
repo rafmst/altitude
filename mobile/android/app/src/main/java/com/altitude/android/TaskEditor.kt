@@ -43,7 +43,7 @@ fun TaskEditor(model: WorkspaceViewModel, task: Task?, openTask: (Task) -> Unit,
             Column(Modifier.safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     SmallIconButton(R.drawable.gravity_xmark, "Close task", !model.busy) { dismiss() }
-                    Text(when { task == null -> "New task"; model.showTaskIds -> "Task ${taskReference(task, listTaskPrefixes(model.lists))}"; else -> "Task" }, Modifier.weight(1f), color = SecondaryInk, style = MaterialTheme.typography.bodyMedium)
+                    Text(if (task == null) "New task" else "Task", Modifier.weight(1f), color = SecondaryInk, style = MaterialTheme.typography.bodyMedium)
                     Button(onClick = { model.saveTask(task, title, description, status, priority, due, parent, close) }, enabled = !model.busy && title.isNotBlank() && validDate && subtaskTitle.isBlank(), modifier = Modifier.padding(end = 8.dp)) { Text(if (model.busy) "Saving…" else "Save") }
                 }
                 HorizontalDivider(color = Border)

@@ -48,18 +48,12 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     var theme by mutableStateOf(AppTheme.entries.firstOrNull {
         it.name == appPreferences.getString("theme", null)
     } ?: AppTheme.LIGHT); private set
-    // Existing Android installs already display task references.
-    var showTaskIds by mutableStateOf(appPreferences.getBoolean("show_task_ids", true)); private set
 
     fun selectTheme(value: AppTheme) {
         theme = value
         appPreferences.edit().putString("theme", value.name).apply()
     }
 
-    fun setTaskIdsVisible(value: Boolean) {
-        showTaskIds = value
-        appPreferences.edit().putBoolean("show_task_ids", value).apply()
-    }
     var serverUrl by mutableStateOf(preferences.getString("url", null)); private set
     var editingServer by mutableStateOf(false); private set
     private val completionSound = CompletionSound(application)
