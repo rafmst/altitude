@@ -11,8 +11,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -61,6 +61,7 @@ private fun TaskEditorContent(
     val focus = LocalFocusManager.current
     var title by remember { mutableStateOf(task.title) }
     var description by remember { mutableStateOf(task.description) }
+    var savedDescription by remember { mutableStateOf(task.description) }
     var status by remember { mutableStateOf(task.status) }
     var priority by remember { mutableStateOf(task.priority) }
     var due by remember { mutableStateOf(runCatching { LocalDate.parse(task.dueDate) }.getOrNull()) }
@@ -76,16 +77,21 @@ private fun TaskEditorContent(
     var moveOpen by remember { mutableStateOf(false) }
     val dueValue = due?.toString().orEmpty()
     val reference = remember(task, model.lists) { taskReference(task, model.lists) }
-    val changed = title != task.title || description != task.description ||
+    val descriptionDirty = description != savedDescription
+    val changed = title != task.title ||
         status != task.status || priority != task.priority ||
         dueValue != task.dueDate || parent != initialParent
     val canSave = title.isNotBlank()
     fun save(done: () -> Unit) {
         navigationError = null
-        model.saveTask(task, title, description, status, priority, dueValue, parent, done)
+        model.saveTask(task, title, status, priority, dueValue, parent, done)
     }
     fun navigate(target: Task) {
         if (!active || model.busy) return
+        if (descriptionDirty) {
+            navigationError = "Save your description before opening another task."
+            return
+        }
         if (!canSave) {
             navigationError = "Enter a title before opening another task."
             return
@@ -98,7 +104,7 @@ private fun TaskEditorContent(
     }
     fun dismiss() {
         if (!active || model.busy) return
-        if (changed) {
+        if (changed || descriptionDirty) {
             returnToParentOnDiscard = false
             discard = true
         } else close()
@@ -106,7 +112,7 @@ private fun TaskEditorContent(
     BackHandler(enabled = active) {
         if (!model.busy) {
             if (parentTask == null) dismiss()
-            else if (canSave) navigate(parentTask)
+            else if (canSave && !descriptionDirty) navigate(parentTask)
             else {
                 returnToParentOnDiscard = true
                 discard = true
@@ -124,7 +130,13 @@ private fun TaskEditorContent(
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (changed) {
-                TextButton(onClick = { save(close) }, enabled = active && !model.busy && canSave) {
+                TextButton(
+                    onClick = {
+                        if (descriptionDirty) navigationError = "Save your description before closing the task."
+                        else save(close)
+                    },
+                    enabled = active && !model.busy && canSave,
+                ) {
                     Text("Save")
                 }
             }
@@ -149,8 +161,12 @@ private fun TaskEditorContent(
         if (model.busy) LoadingBar()
         if (!deleting && !newSubtask) model.error?.let { ErrorBanner(it, model::dismissError) }
         navigationError?.let { ErrorBanner(it) { navigationError = null } }
-        LazyColumn(contentPadding = PaddingValues(start = 14.dp, top = 4.dp, end = 14.dp, bottom = 24.dp)) {
-            if (parentTask != null) item {
+        // Keep the editor attached when the keyboard shrinks the visible viewport.
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(start = 14.dp, top = 4.dp, end = 14.dp, bottom = 24.dp),
+        ) {
+            if (parentTask != null) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .clickable(enabled = active && !model.busy, role = Role.Button) { navigate(parentTask) }
@@ -164,42 +180,36 @@ private fun TaskEditorContent(
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            item {
-                var focused by remember { mutableStateOf(false) }
-                val shape = RoundedCornerShape(7.dp)
-                Surface(
-                    Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                    shape = shape,
-                    color = AppSurface,
-                    border = BorderStroke(1.dp, if (focused) MutedInk else Border),
-                ) {
-                    TaskDetailField(
-                        value = title,
-                        onChange = { if (it.length <= 240) title = it },
-                        label = "Task title",
-                        placeholder = "Task title",
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
-                            .padding(horizontal = 12.dp, vertical = 10.dp).onFocusChanged { focused = it.isFocused },
-                        enabled = active && !model.busy,
-                        singleLine = true,
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal),
-                    )
-                }
-            }
-            item {
-                TaskProperties(
-                    status, priority, due, enabled = active && !model.busy,
-                    onStatus = { status = it }, onPriority = { priority = it }, onDue = { due = it },
+            var focused by remember { mutableStateOf(false) }
+            val shape = RoundedCornerShape(7.dp)
+            Surface(
+                Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                shape = shape,
+                color = AppSurface,
+                border = BorderStroke(1.dp, if (focused) MutedInk else Border),
+            ) {
+                TaskDetailField(
+                    value = title,
+                    onChange = { if (it.length <= 240) title = it },
+                    label = "Task title",
+                    placeholder = "Task title",
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp).onFocusChanged { focused = it.isFocused },
+                    enabled = active && !model.busy,
+                    singleLine = true,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal),
                 )
             }
+            TaskProperties(
+                status, priority, due, enabled = active && !model.busy,
+                onStatus = { status = it }, onPriority = { priority = it }, onDue = { due = it },
+            )
             if (task.parentId == null) {
-                item {
-                    Surface(color = AppSurface, shape = RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp)) {
-                        Text("Subtasks", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
-                            style = MaterialTheme.typography.bodyMedium)
-                    }
+                Surface(color = AppSurface, shape = RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp)) {
+                    Text("Subtasks", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium)
                 }
-                items(subtasks, key = { it.id }) { child ->
+                subtasks.forEach { child ->
                     Surface(color = AppSurface) {
                         Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                             TaskRow(
@@ -209,43 +219,46 @@ private fun TaskEditorContent(
                         }
                     }
                 }
-                item(key = "subtask-composer") {
-                    Surface(
-                        Modifier.fillMaxWidth().padding(bottom = 18.dp),
-                        color = AppSurface,
-                        shape = RoundedCornerShape(bottomStart = 7.dp, bottomEnd = 7.dp),
-                    ) {
-                        Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
-                            TextButton(
-                                onClick = {
-                                    model.dismissError()
-                                    newSubtask = true
-                                },
-                                enabled = active && !model.busy,
-                                contentPadding = PaddingValues(horizontal = 6.dp),
-                                colors = ButtonDefaults.textButtonColors(contentColor = SecondaryInk),
-                            ) {
-                                SquarePlusIcon(SecondaryInk, Modifier.size(16.dp))
-                                Text("New subtask", Modifier.padding(start = 8.dp))
-                            }
+                Surface(
+                    Modifier.fillMaxWidth().padding(bottom = 18.dp),
+                    color = AppSurface,
+                    shape = RoundedCornerShape(bottomStart = 7.dp, bottomEnd = 7.dp),
+                ) {
+                    Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
+                        TextButton(
+                            onClick = {
+                                model.dismissError()
+                                newSubtask = true
+                            },
+                            enabled = active && !model.busy,
+                            contentPadding = PaddingValues(horizontal = 6.dp),
+                            colors = ButtonDefaults.textButtonColors(contentColor = SecondaryInk),
+                        ) {
+                            SquarePlusIcon(SecondaryInk, Modifier.size(16.dp))
+                            Text("New subtask", Modifier.padding(start = 8.dp))
                         }
                     }
                 }
             }
-            item {
-                Surface(Modifier.fillMaxWidth(), color = AppSurface, shape = RoundedCornerShape(7.dp)) {
-                    Column(Modifier.padding(16.dp)) {
-                        TaskPropertyLabel(R.drawable.task_description, "Description")
-                        TaskDetailField(
-                            value = description,
-                            onChange = { description = it },
-                            label = "Description",
-                            placeholder = "Add a little more detail…",
-                            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 16.dp).heightIn(min = 95.dp),
-                            enabled = active && !model.busy,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
+            Surface(Modifier.fillMaxWidth(), color = AppSurface, shape = RoundedCornerShape(7.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    TaskPropertyLabel(R.drawable.task_description, "Description")
+                    DescriptionEditor(
+                        value = description,
+                        savedValue = savedDescription,
+                        listColor = model.lists.firstOrNull { it.id == parent }?.color ?: "#9271df",
+                        enabled = active && !model.busy,
+                        saving = model.savingDescriptionTaskId == task.id,
+                        modifier = Modifier.padding(top = 10.dp),
+                        onChange = { description = it },
+                        onSave = { value ->
+                            if (value != savedDescription) {
+                                navigationError = null
+                                description = value
+                                model.saveTaskDescription(task.id, value) { savedDescription = it }
+                            }
+                        },
+                    )
                 }
             }
         }

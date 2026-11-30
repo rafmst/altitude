@@ -9,6 +9,7 @@ export function MarkdownEditor({
   listColor,
   onChange,
   onSave,
+  onOpenLink,
   dirty,
   saving = false,
   disabled = false,
@@ -18,6 +19,7 @@ export function MarkdownEditor({
   listColor?: string;
   onChange: (value: string) => void;
   onSave: () => Promise<void>;
+  onOpenLink?: (url: string) => void;
   dirty: boolean;
   saving?: boolean;
   disabled?: boolean;
@@ -26,8 +28,8 @@ export function MarkdownEditor({
   const [message, setMessage] = useState("");
   const initial = useRef(value);
   const emitted = useRef(value);
-  const callbacks = useRef({ onChange });
-  callbacks.current = { onChange };
+  const callbacks = useRef({ onChange, onOpenLink });
+  callbacks.current = { onChange, onOpenLink };
   const showLimit = useCallback(
     () =>
       setMessage(
@@ -59,7 +61,9 @@ export function MarkdownEditor({
         const link = event.target.closest("a");
         if (!link || !/^(?:https?|mailto):/i.test(link.href)) return false;
         event.preventDefault();
-        window.open(link.href, "_blank", "noopener,noreferrer");
+        if (callbacks.current.onOpenLink)
+          callbacks.current.onOpenLink(link.href);
+        else window.open(link.href, "_blank", "noopener,noreferrer");
         return true;
       },
     },

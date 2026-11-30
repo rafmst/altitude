@@ -109,6 +109,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     var userAvatar by mutableStateOf<String?>(null); private set
     var signedIn by mutableStateOf(false); private set
     var busy by mutableStateOf(false); private set
+    var savingDescriptionTaskId by mutableStateOf<Int?>(null); private set
     var showLoading by mutableStateOf(false); private set
     var refreshing by mutableStateOf(false); private set
     var completingTaskId by mutableStateOf<Int?>(null); private set
@@ -285,8 +286,8 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         done()
     }
 
-    fun saveTask(task: Task?, title: String, description: String, status: String, priority: String, due: String, parent: Int, done: () -> Unit) = run {
-        val body = JSONObject().put("list_id", parent).put("title", title.trim()).put("description", description)
+    fun saveTask(task: Task?, title: String, status: String, priority: String, due: String, parent: Int, done: () -> Unit) = run {
+        val body = JSONObject().put("list_id", parent).put("title", title.trim())
             .put("status", status).put("priority", priority).put("due_date", due.trim().ifEmpty { null } ?: JSONObject.NULL)
         if (task != null) body.put("parent_id", task.parentId ?: JSONObject.NULL)
         val saved = api.request(scope(task?.let { "/tasks/${it.id}" } ?: "/tasks"), if (task == null) "POST" else "PATCH", body).task()
@@ -303,6 +304,17 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
         done()
     }
+    fun saveTaskDescription(taskId: Int, value: String, done: (String) -> Unit) = run(showProgress = false) {
+        savingDescriptionTaskId = taskId
+        try {
+            val saved = api.request(scope("/tasks/$taskId"), "PATCH", JSONObject().put("description", value)).task()
+            tasks = tasks.map { if (it.id == taskId) saved else it }
+            done(saved.description)
+        } finally {
+            savingDescriptionTaskId = null
+        }
+    }
+
     fun createSubtask(parent: Task, title: String, done: () -> Unit) = run(showProgress = false) {
         require(parent.parentId == null) { "Subtasks cannot have children." }
         require(title.isNotBlank()) { "Enter a subtask title." }
