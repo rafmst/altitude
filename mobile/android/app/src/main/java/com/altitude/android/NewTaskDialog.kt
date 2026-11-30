@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -29,7 +30,7 @@ import androidx.compose.ui.window.PopupProperties
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewTaskDialog(model: WorkspaceViewModel, close: () -> Unit) {
+fun NewTaskDialog(model: WorkspaceViewModel, status: String, close: () -> Unit) {
     val listId = remember { model.listId } ?: return
     val accent = MaterialTheme.colorScheme.primary
     var title by remember { mutableStateOf("") }
@@ -41,7 +42,7 @@ fun NewTaskDialog(model: WorkspaceViewModel, close: () -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
     fun save() {
         if (!model.busy && title.isNotBlank()) {
-            model.saveTask(null, title, "", "Backlog", priority, due?.toString().orEmpty(), listId, close)
+            model.saveTask(null, title, "", status, priority, due?.toString().orEmpty(), listId, close)
         }
     }
     fun dismiss() {
@@ -85,7 +86,10 @@ fun NewTaskDialog(model: WorkspaceViewModel, close: () -> Unit) {
                 readOnly = model.busy,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 24.dp).focusRequester(focus)
                     .semantics { contentDescription = "Task title" },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Done
+                ),
                 keyboardActions = KeyboardActions(onDone = { save() }),
             )
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

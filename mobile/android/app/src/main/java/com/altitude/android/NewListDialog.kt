@@ -254,7 +254,7 @@ private fun CreateItemDialog(
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink),
                         cursorBrush = SolidColor(Ink),
                         keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.None,
+                            capitalization = KeyboardCapitalization.Sentences,
                             autoCorrectEnabled = false,
                         ),
                         singleLine = true,

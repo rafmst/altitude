@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.res.painterResource
@@ -79,7 +80,14 @@ internal fun AuthField(label: String, value: String, change: (String) -> Unit, e
                     PasswordEye(visible, if (enabled) SecondaryInk else MutedInk)
                 }
             }) else null,
-            keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboardType),
+            keyboardOptions = KeyboardOptions(
+                capitalization = if (!secret && keyboardType == KeyboardType.Text) {
+                    KeyboardCapitalization.Sentences
+                } else {
+                    KeyboardCapitalization.None
+                },
+                keyboardType = if (secret) KeyboardType.Password else keyboardType
+            ),
             colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Border, focusedBorderColor = SecondaryInk),
             shape = RoundedCornerShape(12.dp))
     }
