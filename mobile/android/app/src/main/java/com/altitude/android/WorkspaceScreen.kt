@@ -396,12 +396,16 @@ private fun ListPageRow(list: NamedItem, enabled: Boolean, select: () -> Unit) {
 
 @Composable
 fun TaskRow(task: Task, enabled: Boolean, completing: Boolean, toggle: () -> Unit, childCount: Int = 0, expanded: Boolean = true, collapse: (() -> Unit)? = null, compact: Boolean = false, open: () -> Unit) {
-    Column(Modifier.padding(start = if (task.parentId != null && !compact) 20.dp else 0.dp)) {
-        Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = open).padding(end = 20.dp).heightIn(min = 68.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.padding(start = if (task.parentId != null && !compact) 16.dp else 0.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = open)
+                .padding(end = 12.dp).heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             IconButton(onClick = toggle, enabled = enabled, modifier = Modifier.padding(start = 6.dp).semantics { contentDescription = if (completing) "Completing ${task.title}" else if (task.status == "Done") "Reopen ${task.title}" else "Complete ${task.title}" }) {
                 StatusMark(if (completing) "Done" else task.status, completing)
             }
-            Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     task.title,
                     color = if (task.status == "Done" || completing) MutedInk else Ink,

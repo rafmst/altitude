@@ -90,7 +90,7 @@ fun TaskEditor(model: WorkspaceViewModel, task: Task?, openTask: (Task) -> Unit,
                 if (model.busy) LoadingBar()
                 if (!deleting) model.error?.let { ErrorBanner(it, model::dismissError) }
                 navigationError?.let { ErrorBanner(it) { navigationError = null } }
-                LazyColumn(contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (parentTask != null) item {
                         TextButton(onClick = { navigate(parentTask) }, enabled = !model.busy) {
                             SubtaskMark()
