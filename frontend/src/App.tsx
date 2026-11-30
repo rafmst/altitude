@@ -27,7 +27,13 @@ import { PopupMenu, type PopupItem } from "./components/molecules/PopupMenu";
 import { ListIcon } from "./components/atoms/ListIcon";
 import { ListAppearancePicker } from "./components/molecules/ListAppearancePicker";
 import { AltitudeLogo } from "./components/atoms/AltitudeLogo";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+} from "react";
 import { useSidebarResize, sidebarMin } from "./hooks/useSidebarResize";
 import {
   Copy,
@@ -119,6 +125,10 @@ export default function App() {
     sequence: number;
   } | null>(null);
   const contextSequence = useRef(0);
+  const selectionContext =
+    taskContext !== null &&
+    selectedTaskIds.length > 1 &&
+    selectedTaskIds.includes(taskContext.task.id);
   const [editRequest, setEditRequest] = useState({ id: 0, sequence: 0 });
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
   const list = data.lists.find((item) => item.id === listId);
@@ -467,6 +477,18 @@ export default function App() {
       },
     },
     {
+      key: "Delete",
+      super: false,
+      allowInMenu: selectionContext,
+      enabled: taskShortcutsEnabled && !bulkBusy && selectedTaskIds.length > 0,
+      run: () => {
+        if (!selectedTasks.length) return;
+        taskContext?.returnFocus.focus();
+        setTaskContext(null);
+        setBulkDelete(true);
+      },
+    },
+    {
       key: "d",
       super: false,
       enabled: taskShortcutsEnabled && !bulkBusy,
@@ -528,9 +550,20 @@ export default function App() {
       <span role="status">{remainingCompleted} remaining</span>
     </div>
   ) : null;
-  const selectedTasks = visibleTasks.filter((item) =>
+  const selectedTasks = tasks.filter((item) =>
     selectedTaskIds.includes(item.id),
   );
+  function openTaskContext(target: Task, event: MouseEvent<HTMLElement>) {
+    event.preventDefault();
+    contextSequence.current += 1;
+    setTaskContext({
+      task: target,
+      x: event.clientX,
+      y: event.clientY,
+      returnFocus: event.currentTarget,
+      sequence: contextSequence.current,
+    });
+  }
   function selectTask(id: number, individual = false) {
     if (individual) {
       selectionAnchor.current = id;
@@ -1572,17 +1605,7 @@ export default function App() {
                   onHover={(hovered) => {
                     hoveredTask.current = hovered ? t : null;
                   }}
-                  onContextMenu={(event) => {
-                    event.preventDefault();
-                    contextSequence.current += 1;
-                    setTaskContext({
-                      task: t,
-                      x: event.clientX,
-                      y: event.clientY,
-                      returnFocus: event.currentTarget,
-                      sequence: contextSequence.current,
-                    });
-                  }}
+                  onContextMenu={(event) => openTaskContext(t, event)}
                   subtaskCount={subtaskCounts.get(t.id) ?? 0}
                   subtasksExpanded={!collapsedTaskIds.includes(t.id)}
                   toggleSubtasks={() => setCollapsedTaskIds((current) =>
@@ -1730,17 +1753,7 @@ export default function App() {
                         onMouseLeave={() => {
                           hoveredTask.current = null;
                         }}
-                        onContextMenu={(event) => {
-                          event.preventDefault();
-                          contextSequence.current += 1;
-                          setTaskContext({
-                            task: t,
-                            x: event.clientX,
-                            y: event.clientY,
-                            returnFocus: event.currentTarget,
-                            sequence: contextSequence.current,
-                          });
-                        }}
+                        onContextMenu={(event) => openTaskContext(t, event)}
                         className={
                           "task-card" +
                           (selectedTaskIds.includes(t.id)
@@ -1927,7 +1940,13 @@ export default function App() {
           onCancel={() => setBulkDelete(false)}
           onConfirm={async () => {
             const workspaceId = data.workspace?.id;
-            for (const selected of selectedTasks.filter((item) => !selectedTaskIds.includes(item.parent_id ?? -1))) {
+            const selectedIds = new Set(selectedTasks.map((item) => item.id));
+            for (const selected of selectedTasks) {
+              if (
+                selected.parent_id != null &&
+                selectedIds.has(selected.parent_id)
+              )
+                continue;
               await api.request("/tasks/" + selected.id, "DELETE");
               setData((current) =>
                 current.workspace?.id === workspaceId
@@ -1939,11 +1958,19 @@ export default function App() {
                     }
                   : current,
               );
+              const deletedIds = new Set(
+                data.tasks
+                  .filter(
+                    (item) => item.id === selected.id || item.parent_id === selected.id,
+                  )
+                  .map((item) => item.id),
+              );
               setSelectedTaskIds((current) =>
-                current.filter((id) => id !== selected.id),
+                current.filter((id) => !deletedIds.has(id)),
               );
             }
             setBulkDelete(false);
+            setSelectedTaskIds([]);
             selectionAnchor.current = null;
           }}
         />
@@ -1964,57 +1991,78 @@ export default function App() {
       {taskContext && (
         <PopupMenu
           key={taskContext.sequence}
-          label="Task actions"
+          label={selectionContext ? "Selected task actions" : "Task actions"}
           trigger={null}
           contextPoint={taskContext}
           onDismiss={() => setTaskContext(null)}
-          items={[
-            {
-              id: "open",
-              shortcut: { key: "Q" },
-              label: "Open details",
-              icon: <ArrowUpRight size={16} />,
-              onSelect: () =>
-                setTask(
-                  data.tasks.find((item) => item.id === taskContext.task.id) ??
-                    taskContext.task,
-                ),
-            },
-            {
-              id: "edit",
-              shortcut: { key: "E" },
-              label: "Edit task",
-              icon: <AlignLeft size={16} />,
-              onSelect: () => {
-                if (view === "board") setTask(taskContext.task);
-                else
-                  setEditRequest((current) => ({
-                    id: taskContext.task.id,
-                    sequence: current.sequence + 1,
-                  }));
-              },
-            },
-            {
-              id: "duplicate",
-              shortcut: { key: "D" },
-              label: "Duplicate task",
-              icon: <Copy size={16} />,
-              onSelect: () => {
-                void duplicateTask(
-                  data.tasks.find((item) => item.id === taskContext.task.id),
-                );
-              },
-            },
-            {
-              id: "delete",
-              shortcut: { key: "C" },
-              label: "Delete task",
-              icon: <Trash2 size={16} />,
-              danger: true,
-              separatorBefore: true,
-              onSelect: () => setTaskToDelete(taskContext.task),
-            },
-          ]}
+          items={
+            selectionContext
+              ? [
+                  {
+                    id: "duplicate",
+                    label: `Duplicate ${selectedTasks.length} selected tasks`,
+                    icon: <Copy size={16} />,
+                    disabled: bulkBusy,
+                    onSelect: () => void duplicateSelection(),
+                  },
+                  {
+                    id: "delete",
+                    label: `Delete ${selectedTasks.length} selected tasks`,
+                    icon: <Trash2 size={16} />,
+                    danger: true,
+                    separatorBefore: true,
+                    disabled: bulkBusy,
+                    onSelect: () => setBulkDelete(true),
+                  },
+                ]
+              : [
+                  {
+                    id: "open",
+                    shortcut: { key: "Q" },
+                    label: "Open details",
+                    icon: <ArrowUpRight size={16} />,
+                    onSelect: () =>
+                      setTask(
+                        data.tasks.find((item) => item.id === taskContext.task.id) ??
+                          taskContext.task,
+                      ),
+                  },
+                  {
+                    id: "edit",
+                    shortcut: { key: "E" },
+                    label: "Edit task",
+                    icon: <AlignLeft size={16} />,
+                    onSelect: () => {
+                      if (view === "board") setTask(taskContext.task);
+                      else
+                        setEditRequest((current) => ({
+                          id: taskContext.task.id,
+                          sequence: current.sequence + 1,
+                        }));
+                    },
+                  },
+                  {
+                    id: "duplicate",
+                    shortcut: { key: "D" },
+                    label: "Duplicate task",
+                    icon: <Copy size={16} />,
+                    onSelect: () => {
+                      void duplicateTask(
+                        data.tasks.find((item) => item.id === taskContext.task.id),
+                      );
+                    },
+                  },
+                  {
+                    id: "delete",
+                    shortcut: { key: "C" },
+                    label: "Delete task",
+                    icon: <Trash2 size={16} />,
+                    danger: true,
+                    separatorBefore: true,
+                    onSelect: () => setTaskToDelete(taskContext.task),
+                  },
+                ]
+          }
         />
       )}
       {task && (
