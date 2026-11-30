@@ -2,15 +2,19 @@ package com.altitude.android
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.selected
@@ -247,16 +251,28 @@ internal fun KanbanBoard(
     openTask: (Task) -> Unit,
 ) {
     val byStatus = tasks.groupBy { it.status }
+    val dark = IsDarkPalette
+    val boardScroll = rememberLazyListState()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columnWidth = ((maxWidth - 48.dp) / 3).coerceAtLeast(256.dp)
+        val columnWidth = ((maxWidth - 48.dp) / 3)
+            .coerceAtLeast(296.dp)
+            .coerceAtMost((maxWidth - 36.dp).coerceAtLeast(0.dp))
         LazyRow(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 88.dp),
+            state = boardScroll,
+            flingBehavior = rememberSnapFlingBehavior(boardScroll, snapPosition = SnapPosition.Start),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(boardStatuses, key = { it }) { status ->
                 val cards = byStatus[status].orEmpty()
-                Surface(Modifier.width(columnWidth).fillMaxHeight(), shape = RoundedCornerShape(8.dp), color = Sidebar) {
+                // Match the web board backgrounds in both themes.
+                val background = when (status) {
+                    "In progress" -> if (dark) Color(0xFF2E2A25) else Color(0xFFFBF5EE)
+                    "Done" -> if (dark) Color(0xFF252E2B) else Color(0xFFE5F7F5)
+                    else -> if (dark) Color(0xFF313131) else Color(0xFFEEEEEC)
+                }
+                Surface(Modifier.width(columnWidth).fillMaxHeight(), shape = RoundedCornerShape(8.dp), color = background) {
                     Column {
                         Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(status, style = MaterialTheme.typography.titleMedium)
