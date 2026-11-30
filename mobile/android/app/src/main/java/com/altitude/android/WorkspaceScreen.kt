@@ -71,7 +71,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
     var completedSeen = 0
     val paginated = if (board) emptyList() else matching.filter { it.status != "Done" || ++completedSeen <= completedLimit }
     var collapsedParents by remember(model.serverUrl, model.userEmail, model.workspaceId) { mutableStateOf(emptySet<Int>()) }
-    val childCounts = model.tasks.groupingBy { it.parentId }.eachCount()
+    val childCounts = model.tasks.mapNotNull(Task::parentId).groupingBy { it }.eachCount()
     val paginatedIds = paginated.mapTo(mutableSetOf()) { it.id }
     val contextParentIds = paginated.mapNotNullTo(mutableSetOf()) { it.parentId }
     val contextParents = sorted.filter { it.id in contextParentIds && it.id !in paginatedIds }
@@ -183,7 +183,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
                 if (board) {
-                    KanbanBoard(matching, model, ::newTask, ::openTask)
+                    KanbanBoard(matching, childCounts, model, ::newTask, ::openTask)
                 } else {
                     // A scrollable container also lets short and empty lists receive the gesture.
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
@@ -413,7 +413,8 @@ fun TaskRow(task: Task, enabled: Boolean, completing: Boolean, toggle: () -> Uni
                 if (!compact && (childCount > 0 || task.priority != "None" || task.dueDate.isNotBlank())) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (childCount > 0) {
                         SubtaskMark()
-                        Text("$childCount", modifier = Modifier.semantics { contentDescription = "$childCount subtasks" }, style = MaterialTheme.typography.bodySmall, color = MutedInk)
+                        val label = if (childCount == 1) "1 subtask" else "$childCount subtasks"
+                        Text("$childCount", modifier = Modifier.semantics { contentDescription = label }, style = MaterialTheme.typography.bodySmall, color = MutedInk)
                     }
                     if (task.priority != "None") PriorityLabel(task.priority)
                     if (task.dueDate.isNotBlank()) Text(displayDate(task.dueDate), style = MaterialTheme.typography.bodySmall, color = MutedInk)

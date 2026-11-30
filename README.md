@@ -162,7 +162,7 @@ The Desktop release workflow checks the tag against the app version, builds sign
 
 ## Native Android
 
-With a USB-debugging-enabled Android phone connected, run `./mobile/android/run-android` from the repository root to build, install, and open the app. Use the hosted Altitude server saved on the phone or enter its URL on first launch. The command requires JDK 17, the Android SDK, and `scrcpy`.
+With a USB-debugging-enabled Android phone connected, run `./mobile/android/run-android` from the repository root to build, install, and open the app. Use the hosted Altitude server saved on the phone or enter its URL on first launch. The command requires JDK 17 and the Android SDK. Add `--mirror` to mirror the phone after launch if `scrcpy` is installed.
 
 The standalone Kotlin + Jetpack Compose app lives in [`mobile/android/`](mobile/android/README.md), under `mobile/`, which will also hold the future iOS app. Open that folder in Android Studio. It connects directly to the Go API and includes authentication, workspaces, lists, and basic task management. See its README for setup, API configuration, and current limitations.
 

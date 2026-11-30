@@ -4,17 +4,33 @@ set -euo pipefail
 ANDROID_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
+usage="Usage: $0 [--wifi ADB_SERIAL] [--mirror]"
 adb_target=(-d)
 transport=USB
-case "$#" in
-    0) ;;
-    2)
-        [[ "$1" == "--wifi" && -n "$2" ]] || fail "Usage: $0 [--wifi ADB_SERIAL]"
-        adb_target=(-s "$2")
-        transport=Wi-Fi
-        ;;
-    *) fail "Usage: $0 [--wifi ADB_SERIAL]" ;;
-esac
+mirror=false
+while (( $# )); do
+    case "$1" in
+        --wifi)
+            [[ "$transport" == USB && -n "${2:-}" && "$2" != -* ]] || fail "$usage"
+            adb_target=(-s "$2")
+            transport=Wi-Fi
+            shift 2
+            ;;
+        --mirror)
+            mirror=true
+            shift
+            ;;
+        -h|--help)
+            printf '%s\n' "$usage"
+            exit 0
+            ;;
+        *) fail "$usage" ;;
+    esac
+done
+
+if [[ "$mirror" == true ]]; then
+    command -v scrcpy >/dev/null || fail "scrcpy not found. Install it and ensure it is on PATH."
+fi
 
 SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 if [[ -z "$SDK_DIR" ]]; then
@@ -32,6 +48,12 @@ if [[ "$("$ADB_BIN" "${adb_target[@]}" get-state 2>/dev/null)" != device ]]; the
         fail "Pair and connect the phone with Wireless debugging, then pass its serial from adb devices."
     fi
     fail "Connect exactly one USB Android device, unlock it, enable USB debugging, and accept the debugging prompt."
+fi
+
+if [[ "$mirror" == true ]]; then
+    serial="$("$ADB_BIN" "${adb_target[@]}" get-serialno)" || fail "Could not determine the Android device serial."
+    [[ -n "$serial" && "$serial" != unknown ]] || fail "Could not determine the Android device serial."
+    adb_target=(-s "$serial")
 fi
 
 if [[ -n "${JAVA_HOME:-}" ]]; then
@@ -60,3 +82,8 @@ printf '\nInstalling and opening Altitude over %s…\n' "$transport"
 "$ADB_BIN" "${adb_target[@]}" install -r "$ANDROID_DIR/app/build/outputs/apk/debug/app-debug.apk"
 "$ADB_BIN" "${adb_target[@]}" shell am start -n eu.rafms.altitude/com.altitude.android.MainActivity
 printf '\nAltitude is open. If prompted, connect to your hosted Altitude server.\n'
+
+if [[ "$mirror" == true ]]; then
+    printf '\nMirroring Altitude with scrcpy…\n'
+    ADB="$ADB_BIN" exec scrcpy --serial "$serial"
+fi

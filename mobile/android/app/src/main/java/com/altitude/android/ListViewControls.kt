@@ -235,6 +235,7 @@ private fun ListMenuOption(
 @Composable
 internal fun KanbanBoard(
     tasks: List<Task>,
+    childCounts: Map<Int, Int>,
     model: WorkspaceViewModel,
     newTask: (String) -> Unit,
     openTask: (Task) -> Unit,
@@ -274,7 +275,8 @@ internal fun KanbanBoard(
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(cards, key = { it.id }) { task ->
                                 Surface(shape = RoundedCornerShape(8.dp), color = AppSurface) {
-                                    TaskRow(task, !model.busy, model.completingTaskId == task.id, { model.toggle(task) }) { openTask(task) }
+                                    TaskRow(task, !model.busy, model.completingTaskId == task.id,
+                                        { model.toggle(task) }, childCount = childCounts[task.id] ?: 0) { openTask(task) }
                                 }
                             }
                         }
