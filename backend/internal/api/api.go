@@ -45,7 +45,6 @@ type request struct {
 	r                  *http.Request
 	w                  http.ResponseWriter
 	user, workspace    int64
-	workspaceOwner     int64
 	sendInvitation     invitationSender
 	queuePasswordReset func(string) bool
 	body               object
@@ -314,6 +313,12 @@ func (q *request) dispatch(path string) response {
 			return q.saveListShortcuts()
 		}
 	}
+	if match := workspaceMembersRoute.FindStringSubmatch(path); match != nil && method == "GET" {
+		return q.workspaceMembers(match[1])
+	}
+	if match := workspaceMemberRoute.FindStringSubmatch(path); match != nil && method == "DELETE" {
+		return q.removeWorkspaceMember(match[1], match[2])
+	}
 	if strings.HasPrefix(path, "workspace-invitations") || workspaceInvitationRoute.MatchString(path) {
 		return q.invitations(path)
 	}
@@ -333,14 +338,11 @@ func (q *request) dispatch(path string) response {
 			fail(404, "Not found.")
 		}
 		return q.transaction(func() response {
-			current := q.one("SELECT id,name FROM workspaces WHERE id=? AND user_id=? FOR UPDATE", id, q.user)
-			if current == nil {
-				fail(404, "Workspace not found.")
-			}
+			current := q.lockWorkspace(id)
 			if confirmation, ok := q.body["confirmation_name"].(string); !ok || confirmation != current["name"] {
 				fail(422, "Type the workspace name exactly to confirm deletion.")
 			}
-			q.exec("DELETE FROM workspaces WHERE id=? AND user_id=?", id, q.user)
+			q.exec("DELETE FROM workspaces WHERE id=?", id)
 			remaining := q.workspaces()
 			var next object
 			for _, candidate := range remaining {
@@ -376,7 +378,6 @@ func (q *request) dispatch(path string) response {
 	}
 	if workspace != nil {
 		q.workspace = number(workspace["id"])
-		q.workspaceOwner = number(workspace["owner_id"])
 	}
 	if (path == "workspace" || strings.HasPrefix(path, "workspaces/")) && method == "PATCH" {
 		id := q.workspace
@@ -387,12 +388,10 @@ func (q *request) dispatch(path string) response {
 			}
 			id = parsed
 		}
-		current := q.one("SELECT id,name,description,color FROM workspaces WHERE id=? AND user_id=?", id, q.user)
-		if current == nil {
-			fail(404, "Workspace not found.")
-		}
-		v := merge(current, q.body)
-		return response{q.one("UPDATE workspaces SET name=?,description=?,color=? WHERE id=? AND user_id=? RETURNING id,name,description,color,user_id AS owner_id,TRUE AS is_owner, EXISTS (SELECT 1 FROM workspace_invitations i WHERE i.workspace_id=workspaces.id AND i.status='accepted') AS is_shared", text(v, "name", 120, true), text(v, "description", 2000, false), color(v["color"], "Invalid workspace color."), id, q.user), 200}
+		return q.transaction(func() response {
+			v := merge(q.lockWorkspace(id), q.body)
+			return response{q.one("UPDATE workspaces SET name=?,description=?,color=? WHERE id=? RETURNING id,name,description,color,user_id AS owner_id,TRUE AS is_owner, EXISTS (SELECT 1 FROM workspace_invitations i WHERE i.workspace_id=workspaces.id AND i.status='accepted') AS is_shared", text(v, "name", 120, true), text(v, "description", 2000, false), color(v["color"], "Invalid workspace color."), id), 200}
+		})
 	}
 	if path == "workspace" && method == "GET" {
 		return q.snapshot(workspaces, workspace)

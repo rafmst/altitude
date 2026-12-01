@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -16,7 +17,7 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	var deliveries int
 	var deliveryErr error
 	handler = newHandler(store.DB, func(_ context.Context, to, workspace, inviter string) error {
-		if to != "member@example.com" || workspace != "Shared plans" || inviter != "Test" {
+		if (to != "member@example.com" && to != "owner@example.com") || workspace != "Shared plans" || inviter != "Test" {
 			t.Fatalf("unexpected invitation details: %q, %q, %q", to, workspace, inviter)
 		}
 		deliveries++
@@ -33,6 +34,16 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	id := fmt.Sprintf("%.0f", workspace["id"])
 	scope := "?workspace_id=" + id
 	route := "workspaces/" + id
+	membersRoute := route + "/members"
+	readMembers := func(token string, count int) []object {
+		t.Helper()
+		result := call(handler, "GET", membersRoute, token, "", nil)
+		var members []object
+		if result.Code != 200 || json.Unmarshal(result.Body.Bytes(), &members) != nil || len(members) != count {
+			t.Fatalf("expected %d workspace members, got %d: %s", count, result.Code, result.Body.String())
+		}
+		return members
+	}
 	list := send("POST", "lists"+scope, owner, object{"name": "Plans"}, 201)
 	task := send("POST", "tasks"+scope, owner, object{"list_id": list["id"], "title": "Plan together"}, 201)
 	taskRoute := fmt.Sprintf("tasks/%.0f", task["id"])
@@ -76,16 +87,32 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 		t.Fatal("pending invitation is missing workspace or inviter appearance")
 	}
 	send("GET", "workspace"+scope, member, nil, 404)
+	send("GET", membersRoute, member, nil, 404)
+	if listed := readMembers(owner, 1)[0]; listed["is_owner"] != true || listed["avatar"] != avatar {
+		t.Fatalf("expected the owner and their avatar: %v", listed)
+	}
 	send("GET", taskRoute+scope, member, nil, 404)
 	send("PATCH", decision, outsider, object{"status": "accepted"}, 404)
 	send("PATCH", decision, member, object{"status": "accepted"}, 200)
 	send("PATCH", decision, member, object{"status": "accepted"}, 200)
 	send("POST", resend, owner, nil, 404)
 	send("PATCH", decision, member, object{"status": "ignored"}, 404)
+	send("GET", membersRoute, outsider, nil, 404)
+	for _, token := range []string{owner, member} {
+		listed := readMembers(token, 2)
+		if listed[0]["is_owner"] != true || listed[1]["is_owner"] != true || listed[0]["id"] == listed[1]["id"] {
+			t.Fatalf("expected two members with equal permissions: %v", listed)
+		}
+		for _, person := range listed {
+			if _, exists := person["email"]; exists {
+				t.Fatal("workspace member response exposed an email address")
+			}
+		}
+	}
 
 	snapshot = send("GET", "workspace"+scope, member, nil, 200)
 	metadata := snapshot["workspace"].(map[string]any)
-	if metadata["is_owner"] != false || metadata["is_shared"] != true || len(snapshot["tasks"].([]any)) != 1 || len(snapshot["lists"].([]any)) != 1 || len(snapshot["invitations"].([]any)) != 0 {
+	if metadata["is_owner"] != true || metadata["is_shared"] != true || len(snapshot["tasks"].([]any)) != 1 || len(snapshot["lists"].([]any)) != 1 || len(snapshot["invitations"].([]any)) != 0 {
 		t.Fatalf("accepted workspace snapshot = %v", snapshot)
 	}
 	ownerWorkspace := send("GET", "workspace"+scope, owner, nil, 200)["workspace"].(map[string]any)
@@ -100,16 +127,44 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	memberList := send("POST", "lists"+scope, member, object{"name": "Member list"}, 201)
 	send("PATCH", "account/list-shortcuts", member, object{"list_ids": []any{list["id"]}}, 200)
 	send("POST", "lists/reorder"+scope, member, object{"ids": []any{memberList["id"], list["id"]}}, 204)
-	send("PATCH", route, member, object{"name": "Renamed"}, 404)
-	send("GET", route+"/invitations", member, nil, 404)
-	send("DELETE", route, member, object{"confirmation_name": "Shared plans"}, 404)
+	send("PATCH", route, member, object{"description": "Edited by a member"}, 200)
+	send("DELETE", route, member, object{"confirmation_name": "Wrong name"}, 422)
+	if result := call(handler, "GET", route+"/invitations", member, "", nil); result.Code != 200 {
+		t.Fatalf("member could not view invitations: %d %s", result.Code, result.Body.String())
+	}
 
 	private := send("POST", "workspaces", outsider, object{"name": "Private"}, 201)
 	privateList := send("POST", "lists", outsider, object{"name": "Private list"}, 201)
 	send("PATCH", taskRoute+scope, member, object{"list_id": privateList["id"]}, 404)
 	send("GET", fmt.Sprintf("workspace?workspace_id=%.0f", private["id"]), member, nil, 404)
 
+	ownerRoute := fmt.Sprintf("%s/%.0f", membersRoute, workspace["owner_id"])
+	memberRoute := fmt.Sprintf("%s/%.0f", membersRoute, snapshot["user"].(map[string]any)["id"])
+	send("DELETE", memberRoute, outsider, nil, 404)
+	removed := call(handler, "DELETE", ownerRoute, member, "", nil)
+	if removed.Code != 200 {
+		t.Fatalf("member could not remove original creator: %d %s", removed.Code, removed.Body.String())
+	}
+	readMembers(member, 1)
+	send("GET", taskRoute+scope, owner, nil, 404)
+	send("GET", taskRoute+scope, member, nil, 200)
+	send("DELETE", memberRoute, member, nil, 409)
+	send("POST", "lists"+scope, member, object{"name": "After transfer"}, 201)
+
+	reinvited := send("POST", route+"/invitations", member, object{"email": "owner@example.com"}, 201)
+	newDecision := fmt.Sprintf("workspace-invitations/%.0f", reinvited["id"])
+	send("PATCH", newDecision, owner, object{"status": "accepted"}, 200)
+	fallback := send("POST", "workspaces", member, object{"name": "Personal"}, 201)
+	afterLeaving := send("DELETE", memberRoute, member, nil, 200)
+	if afterLeaving["workspace"].(map[string]any)["id"] != fallback["id"] || len(afterLeaving["list_shortcuts"].([]any)) != 0 {
+		t.Fatalf("leaving did not return the remaining workspace without shared shortcuts: %v", afterLeaving)
+	}
+	readMembers(owner, 1)
+	send("GET", membersRoute, member, nil, 404)
+	send("GET", taskRoute+scope, owner, nil, 200)
+
 	send("DELETE", route, owner, object{"confirmation_name": "Shared plans"}, 200)
+	send("GET", membersRoute, member, nil, 404)
 	send("GET", "workspace"+scope, member, nil, 404)
 	snapshot = send("GET", "workspace", member, nil, 200)
 	if len(snapshot["list_shortcuts"].([]any)) != 0 {

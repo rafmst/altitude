@@ -2824,3 +2824,42 @@ main {
     border-top: 1px solid var(--border);
   }
 }
+
+.workspace-members-card {
+  margin-top: 20px;
+}
+
+.workspace-members-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-member-identity {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.workspace-member-identity .user-avatar {
+  width: 32px;
+  height: 32px;
+}
+
+.workspace-member-self {
+  color: var(--text-secondary);
+}
+
+.workspace-member-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.workspace-members-card .workspace-leave-note {
+  margin-top: 16px;
+}

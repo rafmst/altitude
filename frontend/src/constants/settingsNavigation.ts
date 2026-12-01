@@ -4,6 +4,7 @@ import {
   Keyboard,
   Person,
   Persons,
+  Envelope,
   Lock,
   LayoutCells,
   LayoutList,
@@ -53,13 +54,19 @@ export function settingsMenus(workspaceName?: string, canShare = true) {
             group: "Workspace",
             icon: ChartColumn,
           },
+          {
+            id: "workspace-members",
+            label: "Members",
+            group: "Workspace",
+            icon: Persons,
+          },
           ...(canShare
             ? [
                 {
                   id: "workspace-sharing",
                   label: "Sharing",
                   group: "Workspace",
-                  icon: Persons,
+                  icon: Envelope,
                 },
               ]
             : []),

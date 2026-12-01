@@ -4,6 +4,7 @@ import { Button } from "../atoms/Button";
 import { ListIcon } from "../atoms/ListIcon";
 import { ConfirmationModal } from "../molecules/ConfirmationModal";
 import { ShareWorkspace } from "./WorkspaceInvitations";
+import { WorkspaceMembers } from "./WorkspaceMembers";
 import { SettingsLayout } from "./SettingsLayout";
 import { listColors } from "../../constants/listAppearance";
 import type { TaskList, WorkspaceInfo } from "../../types";
@@ -13,10 +14,13 @@ export function WorkspaceSettings({
   onSection,
   sidebarWidth,
   workspace,
+  currentUserId,
   lists,
   taskCount,
   onSave,
   onDelete,
+  onLeave,
+  onSharedChange,
   onBack,
   onOpenList,
   onCreateList,
@@ -25,10 +29,13 @@ export function WorkspaceSettings({
   onSection: (section: string) => void;
   sidebarWidth: number;
   workspace: WorkspaceInfo;
+  currentUserId?: number;
   lists: TaskList[];
   taskCount: number | null;
   onSave: (workspace: WorkspaceInfo) => Promise<void>;
   onDelete: (confirmationName: string) => Promise<void>;
+  onLeave: (userId: number) => Promise<void>;
+  onSharedChange: (isShared: boolean) => void;
   onBack: () => void;
   onOpenList: (id: number) => void;
   onCreateList: () => void;
@@ -68,6 +75,14 @@ export function WorkspaceSettings({
         onBack={() => leave(onBack)}
       >
         {section === "workspace-sharing" && canManage && <ShareWorkspace id={workspace.id} />}
+        {section === "workspace-members" && (
+          <WorkspaceMembers
+            workspace={workspace}
+            currentUserId={currentUserId}
+            onLeave={onLeave}
+            onSharedChange={onSharedChange}
+          />
+        )}
         {section === "workspace-general" && canManage && (
           <>
             <p className="settings-intro">

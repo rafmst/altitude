@@ -1056,7 +1056,18 @@ export default function App() {
     const workspace =
       data.workspaces?.find((item) => item.id === settings.id) ??
       (data.workspace?.id === settings.id ? data.workspace : null);
-    if (workspace)
+    if (workspace) {
+      const applyRemainingWorkspace = (next: Workspace) => {
+        setData(next);
+        setListId(next.lists[0]?.id || 0);
+        setTask(null);
+        setDraftTask(null);
+        setModal(null);
+        setSettings(null);
+        setSearch("");
+        setError("");
+        setMode(next.workspace ? "account" : "setup");
+      };
       return (
         <WorkspaceSettings
           section={settings.section ?? "workspace-general"}
@@ -1064,6 +1075,7 @@ export default function App() {
           sidebarWidth={sidebarResize.width}
           key={workspace.id}
           workspace={workspace}
+          currentUserId={data.user?.id}
           lists={data.lists}
           taskCount={data.tasks.length}
           onBack={() => setSettings(null)}
@@ -1081,15 +1093,19 @@ export default function App() {
               workspace.id,
               confirmationName,
             );
-            setData(next);
-            setListId(next.lists[0]?.id || 0);
-            setTask(null);
-            setDraftTask(null);
-            setModal(null);
-            setSettings(null);
-            setSearch("");
-            setError("");
-            setMode(next.workspace ? "account" : "setup");
+            applyRemainingWorkspace(next);
+          }}
+          onLeave={async (userId) => {
+            applyRemainingWorkspace(await api.leaveWorkspace(workspace.id, userId));
+          }}
+          onSharedChange={(isShared) => {
+            const update = (item: WorkspaceInfo) =>
+              item.id === workspace.id ? { ...item, is_shared: isShared } : item;
+            setData((current) => ({
+              ...current,
+              workspace: current.workspace && update(current.workspace),
+              workspaces: current.workspaces?.map(update),
+            }));
           }}
           onSave={async (next) => {
             const saved = await api.request<WorkspaceInfo>(
@@ -1108,6 +1124,7 @@ export default function App() {
           }}
         />
       );
+    }
   }
   if (workspaceEditor)
     return (

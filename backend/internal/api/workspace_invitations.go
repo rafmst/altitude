@@ -22,16 +22,16 @@ var invitationDecisionRoute = regexp.MustCompile(`^workspace-invitations/([1-9][
 type invitationSender func(ctx context.Context, recipient, workspace, inviter string) error
 
 func (q *request) workspaces() []object {
-	return q.rows(`SELECT w.id,w.name,w.description,w.color,w.user_id AS owner_id,w.user_id=? AS is_owner,
+	return q.rows(`SELECT w.id,w.name,w.description,w.color,w.user_id AS owner_id,TRUE AS is_owner,
 		EXISTS (SELECT 1 FROM workspace_invitations i WHERE i.workspace_id=w.id AND i.status='accepted') AS is_shared
-		FROM workspaces w WHERE `+workspaceAccess+` ORDER BY w.id`, q.user, q.user, q.user)
+		FROM workspaces w WHERE `+workspaceAccess+` ORDER BY w.id`, q.user, q.user)
 }
 
 func (q *request) incomingInvitations() []object {
 	return q.rows(`SELECT i.id,w.id AS workspace_id,w.name AS workspace_name,w.color AS workspace_color,
 		u.name AS inviter_name,u.avatar AS inviter_avatar
 		FROM workspace_invitations i JOIN workspaces w ON w.id=i.workspace_id
-		JOIN users u ON u.id=w.user_id
+		JOIN users u ON u.id=COALESCE(i.inviter_id,w.user_id)
 		WHERE i.invitee_id=? AND i.status='pending' ORDER BY i.id`, q.user)
 }
 
@@ -44,7 +44,9 @@ func (q *request) invitations(path string) response {
 		}
 		switch method {
 		case "GET":
-			q.invitationWorkspace(id)
+			if q.one("SELECT w.id FROM workspaces w WHERE w.id=? AND "+workspaceAccess, id, q.user, q.user) == nil {
+				fail(404, "Workspace not found.")
+			}
 			return response{q.rows(`SELECT i.id,u.email,
 				CASE WHEN i.status='ignored' THEN 'inactive' ELSE i.status END AS status
 				FROM workspace_invitations i
@@ -84,34 +86,26 @@ func (q *request) invitations(path string) response {
 	return response{}
 }
 
-func (q *request) invitationWorkspace(id int64) object {
-	workspace := q.one(`SELECT w.name,u.name AS inviter FROM workspaces w
-		JOIN users u ON u.id=w.user_id WHERE w.id=? AND w.user_id=?`, id, q.user)
-	if workspace == nil {
-		fail(404, "Workspace not found.")
-	}
-	return workspace
-}
-
 func (q *request) invite(id int64) response {
-	workspace := q.invitationWorkspace(id)
 	email := strings.ToLower(text(q.body, "email", 254, true))
 	address, err := mail.ParseAddress(email)
 	if err != nil || address.Address != email {
 		fail(422, "Enter the email address of an Altitude account.")
 	}
 	q.throttleBucket(digest("workspace-invite:" + strconv.FormatInt(q.user, 10)))
-	invitee := q.one("SELECT id,email FROM users WHERE lower(email)=? AND id<>?", email, q.user)
-	if invitee == nil {
-		fail(422, "Enter the email address of another Altitude account.")
-	}
 	return q.transaction(func() response {
-		row := q.one(`INSERT INTO workspace_invitations(workspace_id,invitee_id) VALUES(?,?)
-			ON CONFLICT DO NOTHING RETURNING id,status`, id, invitee["id"])
+		workspace := q.lockWorkspace(id)
+		inviter := q.one("SELECT name FROM users WHERE id=?", q.user)
+		invitee := q.one("SELECT id,email FROM users WHERE lower(email)=? AND id NOT IN (?,?)", email, q.user, workspace["user_id"])
+		if invitee == nil {
+			fail(422, "Enter the email address of another Altitude account.")
+		}
+		row := q.one(`INSERT INTO workspace_invitations(workspace_id,invitee_id,inviter_id) VALUES(?,?,?)
+			ON CONFLICT DO NOTHING RETURNING id,status`, id, invitee["id"], q.user)
 		if row == nil {
 			fail(409, "This account has already been invited.")
 		}
-		q.deliverInvitation(invitee["email"].(string), workspace["name"].(string), workspace["inviter"].(string))
+		q.deliverInvitation(invitee["email"].(string), workspace["name"].(string), inviter["name"].(string))
 		row["email"] = invitee["email"]
 		return response{row, 201}
 	})
@@ -120,10 +114,15 @@ func (q *request) invite(id int64) response {
 func (q *request) resendInvitation(id int64) response {
 	q.throttleBucket(digest("workspace-invite:" + strconv.FormatInt(q.user, 10)))
 	return q.transaction(func() response {
-		invitation := q.one(`SELECT i.last_resent_at, w.name, owner.name AS inviter, invitee.email
+		existing := q.one("SELECT workspace_id FROM workspace_invitations WHERE id=?", id)
+		if existing == nil {
+			fail(404, "This invitation is unavailable or has already been accepted.")
+		}
+		q.lockWorkspace(number(existing["workspace_id"]))
+		invitation := q.one(`SELECT i.last_resent_at, w.name, sender.name AS inviter, invitee.email
 			FROM workspace_invitations i JOIN workspaces w ON w.id=i.workspace_id
-			JOIN users owner ON owner.id=w.user_id JOIN users invitee ON invitee.id=i.invitee_id
-			WHERE i.id=? AND w.user_id=? AND i.status IN ('pending','ignored') FOR UPDATE OF i`, id, q.user)
+			JOIN users sender ON sender.id=? JOIN users invitee ON invitee.id=i.invitee_id
+			WHERE i.id=? AND i.status IN ('pending','ignored') FOR UPDATE OF i`, q.user, id)
 		if invitation == nil {
 			fail(404, "This invitation is unavailable or has already been accepted.")
 		}
@@ -131,7 +130,7 @@ func (q *request) resendInvitation(id int64) response {
 			fail(429, "Please wait 30 seconds between resends.")
 		}
 		q.deliverInvitation(invitation["email"].(string), invitation["name"].(string), invitation["inviter"].(string))
-		q.exec("UPDATE workspace_invitations SET status='pending',last_resent_at=? WHERE id=?", time.Now().Unix(), id)
+		q.exec("UPDATE workspace_invitations SET status='pending',last_resent_at=?,inviter_id=? WHERE id=?", time.Now().Unix(), q.user, id)
 		return response{nil, 204}
 	})
 }
