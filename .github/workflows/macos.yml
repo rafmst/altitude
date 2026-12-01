@@ -34,20 +34,36 @@ jobs:
           key: macos-universal
       - name: Install frontend dependencies
         run: npm ci
-      - name: Build macOS app
+      - name: Build macOS app and mountain installer
         env:
           APPLE_SIGNING_IDENTITY: '-'
-        run: npm run tauri build -- --ci --target universal-apple-darwin --bundles app -- --locked
+          TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
+        run: npm run tauri build -- --ci --target universal-apple-darwin --bundles app,dmg -- --locked
       - name: Archive macOS app
         run: |
           mkdir -p ../artifacts
           ditto -c -k --sequesterRsrc --keepParent \
             src-tauri/target/universal-apple-darwin/release/bundle/macos/Altitude.app \
             ../artifacts/Altitude-macos-universal.app.zip
+      - name: Stage macOS installer
+        run: |
+          dmgs=(src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+          [[ ${#dmgs[@]} == 1 && -f "${dmgs[0]}" ]]
+          hdiutil verify "${dmgs[0]}"
+          mount_point=$(mktemp -d)
+          trap 'hdiutil detach "$mount_point" >/dev/null 2>&1 || true; rmdir "$mount_point"' EXIT
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount_point" "${dmgs[0]}"
+          test -d "$mount_point/Altitude.app"
+          test "$(readlink "$mount_point/Applications")" = /Applications
+          test -s "$mount_point/.DS_Store"
+          cmp src-tauri/dmg/mountain.jpg "$mount_point/.background/mountain.jpg"
+          cp "${dmgs[0]}" ../artifacts/Altitude-macos-universal.dmg
       - name: Upload macOS app
         uses: actions/upload-artifact@v4
         with:
           name: Altitude-macos-universal-${{ github.sha }}
-          path: artifacts/Altitude-macos-universal.app.zip
+          path: |
+            artifacts/Altitude-macos-universal.app.zip
+            artifacts/Altitude-macos-universal.dmg
           if-no-files-found: error
           retention-days: 14

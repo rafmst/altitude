@@ -130,7 +130,7 @@ The command updates the web and desktop manifests and lockfiles, the Android ver
 
 Pushing a version tag that starts with `v`, such as `v0.1.2`, runs the macOS, Linux, and Android GitHub Actions workflows. Each run uploads a commit-labelled artifact, retained for 14 days:
 
-- **macOS builds:** `Altitude-macos-universal.app.zip`, containing an app for Apple Silicon and Intel Macs. It is ad-hoc signed and unnotarized; macOS may require explicit approval to open it.
+- **macOS builds:** `Altitude-macos-universal.dmg` and `Altitude-macos-universal.app.zip` for Apple Silicon and Intel Macs. The app is ad-hoc signed and unnotarized, so macOS may require explicit approval to open it.
 - **Linux builds:** an x86_64 `.AppImage`, built on Ubuntu 22.04. Make the downloaded file executable (`chmod +x *.AppImage`) before running it.
 - **Android builds:** `app-debug.apk`, an installable debug build of the standalone Kotlin client. It uses the runner’s debug signing key, so installing a later CI build may require uninstalling the previous one (which clears local app settings). For updates signed with a persistent key, use the documented alpha build process.
 
@@ -138,7 +138,7 @@ Download artifacts from the completed workflow run in GitHub Actions. These buil
 
 ### Desktop releases and updates
 
-Install Altitude from [GitHub Releases](https://github.com/rafmst/altitude/releases) to get in-app updates. On Linux, keep the executable AppImage in a writable location. On macOS, extract the universal archive and move the app to a writable Applications folder. The macOS bundle uses the project's ad-hoc signing setup and may require approval on first launch.
+Install Altitude from [GitHub Releases](https://github.com/rafmst/altitude/releases) to get in-app updates. On Linux, keep the executable AppImage in a writable location. On macOS, open the DMG and drag Altitude from the base of the mountain to the Applications folder at the top of the trail. The macOS bundle uses the project's ad-hoc signing setup and may require approval on first launch.
 
 In Altitude, open **Settings → About the app → Check for updates**. If a new version is available, choose **Install update**, then reopen Altitude when installation finishes.
 
@@ -180,6 +180,8 @@ The desktop app asks for your server URL before sign-in. Enter the HTTP or HTTPS
 ```sh
 npm run tauri build
 ```
+
+To build just the mountain installer on macOS with both Rust targets installed, run `npm run tauri build -- --target universal-apple-darwin --bundles dmg -- --locked` from `frontend/`. The installer appears under `src-tauri/target/universal-apple-darwin/release/bundle/dmg/`.
 
 Desktop builds accept HTTP for private LAN/Tailscale servers and HTTPS with trusted system or public certificates.
 
