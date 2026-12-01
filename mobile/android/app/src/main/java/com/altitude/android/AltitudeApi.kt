@@ -2,6 +2,7 @@ package com.altitude.android
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.CookieManager
 import java.net.CookiePolicy
@@ -38,7 +39,12 @@ class AltitudeApi(private val base: String = BuildConfig.API_URL, private val se
         try { request("/auth/logout", "POST") } finally { clearSession() }
     }
 
-    suspend fun request(path: String, method: String = "GET", body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
+    suspend fun request(path: String, method: String = "GET", body: JSONObject? = null): JSONObject =
+        requestBody(path, method, body).let { if (it.isBlank()) JSONObject() else JSONObject(it) }
+
+    suspend fun requestArray(path: String): JSONArray = JSONArray(requestBody(path, "GET", null))
+
+    private suspend fun requestBody(path: String, method: String, body: JSONObject?): String = withContext(Dispatchers.IO) {
         var result = transport(path, method, body)
         if (result.first == 401 && !path.startsWith("/auth/")) {
             val refreshed = transport("/auth/refresh", "POST", null)
@@ -57,7 +63,7 @@ class AltitudeApi(private val base: String = BuildConfig.API_URL, private val se
             val message = runCatching { JSONObject(result.second).getString("error") }.getOrDefault("Server request failed (${result.first}).")
             throw IllegalStateException(message)
         }
-        if (result.second.isBlank()) JSONObject() else JSONObject(result.second)
+        result.second
     }
 
     private fun transport(path: String, method: String, body: JSONObject?): Pair<Int, String> {

@@ -17,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -32,6 +33,7 @@ private enum class SettingsSection(val title: String, @DrawableRes val icon: Int
     WORKSPACE("Workspace details", R.drawable.gravity_layout_cells),
     LISTS("Lists", R.drawable.gravity_layout_list),
     OVERVIEW("Overview", R.drawable.gravity_chart_column),
+    SHARING("Sharing", R.drawable.gravity_persons),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -41,8 +43,9 @@ fun AppSettingsScreen(
     onBack: () -> Unit,
     onOpenList: (Int) -> Unit,
     onCreateList: () -> Unit,
+    openSharing: Boolean = false,
 ) {
-    var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
+    var section by rememberSaveable { mutableStateOf(if (openSharing) SettingsSection.SHARING else null) }
     var dirty by remember { mutableStateOf(false) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val workspace = model.workspaces.firstOrNull { it.id == model.workspaceId }
@@ -67,7 +70,7 @@ fun AppSettingsScreen(
                 title = { Text(section?.title ?: "Settings") },
                 navigationIcon = {
                     IconButton(onClick = { back() }, enabled = !model.busy) {
-                        Icon(painterResource(R.drawable.gravity_arrow_left), "Back")
+                        Icon(painterResource(R.drawable.gravity_arrow_right), "Back", Modifier.rotate(180f))
                     }
                 },
             )
@@ -82,7 +85,8 @@ fun AppSettingsScreen(
                             SettingsGroup("Application", listOf(SettingsSection.GENERAL, SettingsSection.APPEARANCE, SettingsSection.LIST_SHORTCUTS, SettingsSection.ABOUT)) { section = it }
                             SettingsGroup("Account", listOf(SettingsSection.PROFILE, SettingsSection.SECURITY)) { section = it }
                             if (workspace != null) {
-                                SettingsGroup(workspace.name, listOf(SettingsSection.WORKSPACE, SettingsSection.LISTS, SettingsSection.OVERVIEW)) { section = it }
+                                val sections = listOf(SettingsSection.WORKSPACE, SettingsSection.LISTS, SettingsSection.OVERVIEW)
+                                SettingsGroup(workspace.name, if (workspace.isOwner) sections + SettingsSection.SHARING else sections) { section = it }
                             }
                         }
                     }
@@ -102,6 +106,9 @@ fun AppSettingsScreen(
                                 key(workspace.id) {
                                     WorkspaceDetailsSettings(model, workspace, onDirty = { dirty = it }, onDeleted = { closeSection() })
                                 }
+                            }
+                            SettingsSection.SHARING -> if (workspace?.isOwner == true) {
+                                key(workspace.id) { WorkspaceSharingSettings(model, workspace) }
                             }
                             SettingsSection.OVERVIEW -> if (workspace != null) {
                                 SettingsCard {

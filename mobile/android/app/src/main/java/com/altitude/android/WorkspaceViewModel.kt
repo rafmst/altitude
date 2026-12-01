@@ -41,6 +41,8 @@ data class NamedItem(
     val viewMode: ListViewMode = ListViewMode.LIST,
     val taskSort: ListTaskSort = ListTaskSort.CUSTOM,
     val sortDescending: Boolean = false,
+    val isOwner: Boolean = true,
+    val isShared: Boolean = false,
 )
 data class ShortcutList(val list: NamedItem, val workspaceId: Int, val workspaceName: String)
 data class Task(val id: Int, val listId: Int, val title: String, val description: String, val status: String, val priority: String, val dueDate: String, val parentId: Int? = null, val position: Int = id)
@@ -57,8 +59,42 @@ private fun JSONObject.namedItem() = NamedItem(
     viewMode = ListViewMode.entries.firstOrNull { it.serverValue == optString("view_mode") } ?: ListViewMode.LIST,
     taskSort = ListTaskSort.entries.firstOrNull { it.serverValue == optString("task_sort") } ?: ListTaskSort.CUSTOM,
     sortDescending = optBoolean("sort_descending"),
+    isOwner = optBoolean("is_owner", true),
+    isShared = optBoolean("is_shared"),
 )
 private fun JSONObject.shortcutList() = ShortcutList(namedItem(), getInt("workspace_id"), getString("workspace_name"))
+
+data class IncomingInvitation(
+    val id: Int,
+    val workspaceId: Int,
+    val workspaceName: String,
+    val workspaceColor: String,
+    val inviterName: String,
+    val inviterAvatar: String?,
+)
+
+enum class InvitationStatus(val label: String, val serverValue: String) {
+    PENDING("Pending", "pending"),
+    ACCEPTED("Accepted", "accepted"),
+    INACTIVE("Inactive", "inactive"),
+}
+
+data class SentInvitation(val id: Int, val email: String, val status: InvitationStatus)
+
+private fun JSONObject.incomingInvitation() = IncomingInvitation(
+    id = getInt("id"),
+    workspaceId = getInt("workspace_id"),
+    workspaceName = getString("workspace_name"),
+    workspaceColor = optString("workspace_color", "#9271df"),
+    inviterName = getString("inviter_name"),
+    inviterAvatar = if (isNull("inviter_avatar")) null else getString("inviter_avatar"),
+)
+
+private fun JSONObject.sentInvitation() = SentInvitation(
+    getInt("id"),
+    getString("email"),
+    InvitationStatus.entries.first { it.serverValue == getString("status") },
+)
 
 private fun JSONObject.task() = Task(
     id = getInt("id"),
@@ -115,6 +151,9 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     var completingTaskId by mutableStateOf<Int?>(null); private set
     var error by mutableStateOf<String?>(null); private set
     var workspaces by mutableStateOf(emptyList<NamedItem>()); private set
+    var incomingInvitations by mutableStateOf(emptyList<IncomingInvitation>()); private set
+    var sentInvitations by mutableStateOf<List<SentInvitation>?>(null); private set
+    private var sharingWorkspaceId: Int? = null
     var lists by mutableStateOf(emptyList<NamedItem>()); private set
     var listShortcuts by mutableStateOf(emptyList<ShortcutList>()); private set
     var shortcutChoices by mutableStateOf<List<ShortcutList>?>(null); private set
@@ -185,6 +224,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         userAvatar = null; userEmail = ""; userName = ""; signedIn = false; workspaceId = null; listId = null
         workspaces = emptyList(); lists = emptyList(); tasks = emptyList()
         listShortcuts = emptyList(); shortcutChoices = null
+        incomingInvitations = emptyList(); sentInvitations = null; sharingWorkspaceId = null
         api.clearSession()
     }
     private fun scope(path: String) = path + (workspaceId?.let { "?workspace_id=$it" } ?: "")
@@ -202,6 +242,11 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         applyProfile(data.optJSONObject("user"))
         workspaceId = data.optJSONObject("workspace")?.getInt("id")
         workspaces = data.getJSONArray("workspaces").objects().map { it.namedItem() }
+        incomingInvitations = data.optJSONArray("invitations")?.objects().orEmpty().map { it.incomingInvitation() }
+        if (sharingWorkspaceId != workspaceId) {
+            sharingWorkspaceId = null
+            sentInvitations = null
+        }
         listShortcuts = data.optJSONArray("list_shortcuts")?.objects().orEmpty().map { it.shortcutList() }
         lists = data.getJSONArray("lists").objects().map { it.namedItem() }
         if (lists.none { it.id == listId }) listId = lists.firstOrNull()?.id
@@ -213,6 +258,44 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
     fun selectWorkspace(id: Int) = run { load(id) }
     fun selectList(id: Int) { listId = id }
+
+    fun loadIncomingInvitations() = run(showProgress = false) {
+        incomingInvitations = api.requestArray("/workspace-invitations").objects().map { it.incomingInvitation() }
+    }
+
+    fun respondToInvitation(invitation: IncomingInvitation, accept: Boolean, done: () -> Unit) = run(showProgress = false) {
+        val result = api.request("/workspace-invitations/${invitation.id}", "PATCH",
+            JSONObject().put("status", if (accept) "accepted" else "ignored"))
+        if (accept) load(result.getInt("workspace_id"))
+        else incomingInvitations = incomingInvitations.filterNot { it.id == invitation.id }
+        done()
+    }
+
+    fun loadSentInvitations(id: Int) = run(showProgress = false) {
+        if (sharingWorkspaceId != id) sentInvitations = null
+        sharingWorkspaceId = id
+        val rows = api.requestArray("/workspaces/$id/invitations").objects().map { it.sentInvitation() }
+        sentInvitations = rows
+        if (rows.any { it.status == InvitationStatus.ACCEPTED }) {
+            workspaces = workspaces.map { if (it.id == id) it.copy(isShared = true) else it }
+        }
+    }
+
+    fun inviteToWorkspace(id: Int, email: String, done: () -> Unit) = run(showProgress = false) {
+        check(sharingWorkspaceId == id) { "Reload invitations and try again." }
+        val invitation = api.request("/workspaces/$id/invitations", "POST", JSONObject().put("email", email.trim())).sentInvitation()
+        sentInvitations = sentInvitations.orEmpty() + invitation
+        done()
+    }
+
+    fun resendInvitation(id: Int, invitation: SentInvitation, done: () -> Unit) = run(showProgress = false) {
+        check(sharingWorkspaceId == id) { "Reload invitations and try again." }
+        api.request("/workspace-invitations/${invitation.id}/resend", "POST")
+        sentInvitations = sentInvitations?.map {
+            if (it.id == invitation.id) it.copy(status = InvitationStatus.PENDING) else it
+        }
+        done()
+    }
 
     fun openShortcut(shortcut: ShortcutList, done: () -> Unit) = run(showProgress = shortcut.workspaceId != workspaceId) {
         if (shortcut.workspaceId != workspaceId) load(shortcut.workspaceId)

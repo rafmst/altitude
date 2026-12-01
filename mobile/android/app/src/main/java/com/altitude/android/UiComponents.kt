@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -129,27 +128,19 @@ fun Choice(label: String, options: List<String>, selected: Int, enabled: Boolean
     }
 }
 
-/** Desktop-style outlined square plus, inside the caller's full touch target. */
-@Composable
-fun SquarePlusIcon(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(22.dp)) {
-        val stroke = 1.5.dp.toPx()
-        val inset = stroke / 2
-        drawRoundRect(color, Offset(inset, inset), androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
-            androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), style = Stroke(stroke))
-        drawLine(color, Offset(size.width * .28f, size.height / 2), Offset(size.width * .72f, size.height / 2), strokeWidth = stroke)
-        drawLine(color, Offset(size.width / 2, size.height * .28f), Offset(size.width / 2, size.height * .72f), strokeWidth = stroke)
-    }
-}
-
 val SidebarControlShape = RoundedCornerShape(12.dp)
 
 @Composable
-private fun WorkspaceAvatar(workspace: NamedItem) {
-    val color = listColor(workspace.color)
-    Box(Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(lerp(AppSurface, color, .18f)), contentAlignment = Alignment.Center) {
-        Text(workspace.name.take(1).uppercase(), color = lerp(Ink, color, .45f),
-            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+internal fun WorkspaceAvatar(name: String, colorValue: String, shared: Boolean = false) {
+    val color = listColor(colorValue)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(lerp(AppSurface, color, .18f)), contentAlignment = Alignment.Center) {
+            Text(name.trim().take(1).uppercase().ifEmpty { "?" }, color = lerp(Ink, color, .45f),
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        }
+        if (shared) {
+            Icon(painterResource(R.drawable.gravity_persons), "Shared workspace", Modifier.size(16.dp), tint = SecondaryInk)
+        }
     }
 }
 
@@ -160,6 +151,9 @@ fun WorkspaceSelector(
     enabled: Boolean,
     onSelect: (Int) -> Unit,
     onCreate: () -> Unit,
+    invitationCount: Int,
+    onInvitations: () -> Unit,
+    onShare: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
@@ -167,7 +161,7 @@ fun WorkspaceSelector(
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = SidebarControlShape,
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
-            workspaces.getOrNull(selected)?.let { WorkspaceAvatar(it); Spacer(Modifier.width(9.dp)) }
+            workspaces.getOrNull(selected)?.let { WorkspaceAvatar(it.name, it.color, it.isShared); Spacer(Modifier.width(9.dp)) }
             Text(workspaces.getOrNull(selected)?.name ?: "Select workspace", Modifier.weight(1f), color = Ink,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
             Icon(painterResource(R.drawable.gravity_chevron_down), "Select workspace", Modifier.size(18.dp), tint = SecondaryInk)
@@ -175,11 +169,23 @@ fun WorkspaceSelector(
         DropdownMenu(expanded && enabled, { expanded = false }, containerColor = AppSurface) {
             workspaces.forEachIndexed { index, workspace ->
                 DropdownMenuItem(text = { Text(workspace.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingIcon = { WorkspaceAvatar(workspace) },
+                    leadingIcon = { WorkspaceAvatar(workspace.name, workspace.color, workspace.isShared) },
                     trailingIcon = { if (index == selected) Icon(painterResource(R.drawable.gravity_check), "Selected", Modifier.size(18.dp)) },
                     onClick = { expanded = false; onSelect(index) })
             }
             if (workspaces.isNotEmpty()) HorizontalDivider(color = Border)
+            if (onShare != null) {
+                DropdownMenuItem(
+                    text = { Text("Share workspace") },
+                    leadingIcon = { Icon(painterResource(R.drawable.gravity_persons), null) },
+                    onClick = { expanded = false; onShare() },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(if (invitationCount > 0) "Workspace invitations ($invitationCount)" else "Workspace invitations") },
+                leadingIcon = { Icon(painterResource(R.drawable.gravity_envelope), null) },
+                onClick = { expanded = false; onInvitations() },
+            )
             DropdownMenuItem(
                 text = { Text("New workspace") },
                 leadingIcon = { Icon(painterResource(R.drawable.gravity_plus), contentDescription = null) },

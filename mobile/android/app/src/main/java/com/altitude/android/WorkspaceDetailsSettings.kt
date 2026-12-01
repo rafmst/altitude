@@ -18,6 +18,14 @@ internal fun WorkspaceDetailsSettings(
     onDirty: (Boolean) -> Unit,
     onDeleted: () -> Unit,
 ) {
+    if (!workspace.isOwner) {
+        SettingsCard {
+            Text(workspace.name, style = MaterialTheme.typography.titleMedium)
+            if (workspace.description.isNotBlank()) Text(workspace.description, color = SecondaryInk)
+            Text("Shared with you", color = SecondaryInk)
+        }
+        return
+    }
     var name by rememberSaveable { mutableStateOf(workspace.name) }
     var description by rememberSaveable { mutableStateOf(workspace.description) }
     var color by rememberSaveable { mutableStateOf(workspace.color) }

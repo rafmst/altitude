@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -239,7 +240,7 @@ private fun TaskEditorContent(
                             contentPadding = PaddingValues(horizontal = 6.dp),
                             colors = ButtonDefaults.textButtonColors(contentColor = SecondaryInk),
                         ) {
-                            SquarePlusIcon(SecondaryInk, Modifier.size(16.dp))
+                            Icon(painterResource(R.drawable.gravity_square_plus), null, Modifier.size(16.dp), tint = SecondaryInk)
                             Text("New subtask", Modifier.padding(start = 8.dp))
                         }
                     }

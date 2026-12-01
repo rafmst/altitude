@@ -1,7 +1,6 @@
 package com.altitude.android
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -47,6 +46,23 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
     var selected by remember { mutableStateOf<Task?>(null) }
     var newTaskStatus by remember { mutableStateOf("Backlog") }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var sharingShortcut by rememberSaveable { mutableStateOf(false) }
+    var invitationsOpen by rememberSaveable(model.serverUrl, model.userEmail) { mutableStateOf(false) }
+    var showedFirstInvitation by rememberSaveable(model.serverUrl, model.userEmail) { mutableStateOf(false) }
+    LaunchedEffect(model.workspaceId, model.incomingInvitations.isNotEmpty()) {
+        if (!showedFirstInvitation && model.workspaceId == null && model.incomingInvitations.isNotEmpty()) {
+            showedFirstInvitation = true
+            invitationsOpen = true
+        }
+    }
+    if (invitationsOpen) {
+        WorkspaceInvitationsScreen(
+            model,
+            onBack = { model.dismissError(); invitationsOpen = false },
+            onAccepted = { invitationsOpen = false; listsOpen = true },
+        )
+        return
+    }
     BackHandler(enabled = !listsOpen && !editing && !settingsOpen && listSettingsId == null) { listsOpen = true }
     val list = model.lists.firstOrNull { it.id == model.listId }
     val statusFilter = list?.statusFilter ?: ListStatusFilter.ALL
@@ -114,13 +130,13 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                                 contentDescription = "New task"
                                 if (model.busy) disabled()
                             },
-                        ) { Icon(painterResource(R.drawable.gravity_plus), null, Modifier.size(26.dp)) }
+                        ) { Icon(painterResource(R.drawable.gravity_square_plus), null, Modifier.size(26.dp)) }
                     }
                 },
                 bottomBar = {
                     if (!settingsOpen) {
                         WorkspaceTabs(tabLists, model.listId, listsOpen, !model.busy,
-                            openSettings = { model.dismissError(); settingsOpen = true },
+                            openSettings = { model.dismissError(); sharingShortcut = false; settingsOpen = true },
                             openLists = { listsOpen = true },
                             select = { shortcut -> model.openShortcut(shortcut) { listsOpen = false } })
                     }
@@ -130,6 +146,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                 Box(Modifier.fillMaxSize().padding(contentPadding)) {
                     AppSettingsScreen(
                         model = model,
+                        openSharing = sharingShortcut,
                         onBack = { settingsOpen = false; listsOpen = true },
                         onOpenList = { id ->
                             model.selectList(id)
@@ -147,7 +164,10 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                 Surface(color = Sidebar, contentColor = Ink) {
                     ListsPage(model, favorites, Modifier.padding(contentPadding),
                         select = { id -> model.selectList(id); listsOpen = false },
-                        name = { model.dismissError(); naming = it })
+                        name = { model.dismissError(); naming = it },
+                        openInvitations = { model.dismissError(); invitationsOpen = true },
+                        shareWorkspace = { model.dismissError(); sharingShortcut = true; settingsOpen = true },
+                    )
                 }
             } else Column(Modifier.fillMaxSize().padding(contentPadding)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -163,7 +183,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (list != null) {
-                            SmallIconButton(R.drawable.list_settings, "List settings", !model.busy) {
+                            SmallIconButton(R.drawable.task_ellipsis, "List settings", !model.busy) {
                                 model.dismissError()
                                 listSettingsId = list.id
                             }
@@ -327,7 +347,9 @@ private fun WorkspaceTabs(lists: List<ShortcutList>, selectedId: Int?, listsOpen
 
 @Composable
 private fun ListsPage(model: WorkspaceViewModel, favorites: List<NamedItem>, modifier: Modifier = Modifier,
-    select: (Int) -> Unit, name: (String) -> Unit) {
+    select: (Int) -> Unit, name: (String) -> Unit,
+    openInvitations: () -> Unit, shareWorkspace: () -> Unit) {
+    val workspace = model.workspaces.firstOrNull { it.id == model.workspaceId }
     Column(modifier.fillMaxSize().background(Sidebar)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             UserAvatar(model.userName, model.userEmail, model.userAvatar)
@@ -347,6 +369,9 @@ private fun ListsPage(model: WorkspaceViewModel, favorites: List<NamedItem>, mod
                     enabled = !model.busy,
                     onSelect = { model.selectWorkspace(model.workspaces[it].id) },
                     onCreate = { name("workspace") },
+                    invitationCount = model.incomingInvitations.size,
+                    onInvitations = openInvitations,
+                    onShare = shareWorkspace.takeIf { workspace?.isOwner == true },
                 )
                 Spacer(Modifier.height(16.dp))
             }
@@ -459,10 +484,5 @@ private fun EmptyWorkspace(title: String, subtitle: String, action: String?, ena
 
 @Composable
 private fun NewListMark(color: Color, label: String? = null) {
-    Box(
-        Modifier.size(16.dp).border(1.dp, color, RoundedCornerShape(4.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(painterResource(R.drawable.gravity_plus), label, Modifier.size(12.dp), tint = color)
-    }
+    Icon(painterResource(R.drawable.gravity_plus), label, Modifier.size(16.dp), tint = color)
 }
