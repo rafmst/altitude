@@ -13,6 +13,7 @@ export function ConfirmationModal({
   title,
   description,
   confirmLabel,
+  cancelLabel = "Cancel",
   busyLabel = "Saving…",
   variant = "branded",
   listColor,
@@ -24,6 +25,7 @@ export function ConfirmationModal({
   title: string;
   description: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string | null;
   busyLabel?: string;
   variant?: ButtonProps["variant"];
   listColor?: string;
@@ -119,9 +121,11 @@ export function ConfirmationModal({
         </p>
       )}
       <div className="confirmation-actions">
-        <Button ref={cancel} disabled={busy} onClick={onCancel}>
-          Cancel
-        </Button>
+        {cancelLabel !== null && (
+          <Button ref={cancel} disabled={busy} onClick={onCancel}>
+            {cancelLabel}
+          </Button>
+        )}
         <Button
           ref={confirm}
           variant={variant}
