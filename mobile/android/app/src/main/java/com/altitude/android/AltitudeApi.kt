@@ -42,7 +42,8 @@ class AltitudeApi(private val base: String = BuildConfig.API_URL, private val se
     suspend fun request(path: String, method: String = "GET", body: JSONObject? = null): JSONObject =
         requestBody(path, method, body).let { if (it.isBlank()) JSONObject() else JSONObject(it) }
 
-    suspend fun requestArray(path: String): JSONArray = JSONArray(requestBody(path, "GET", null))
+    suspend fun requestArray(path: String, method: String = "GET"): JSONArray =
+        JSONArray(requestBody(path, method, null))
 
     private suspend fun requestBody(path: String, method: String, body: JSONObject?): String = withContext(Dispatchers.IO) {
         var result = transport(path, method, body)

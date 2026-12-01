@@ -33,7 +33,8 @@ private enum class SettingsSection(val title: String, @DrawableRes val icon: Int
     WORKSPACE("Workspace details", R.drawable.gravity_layout_cells),
     LISTS("Lists", R.drawable.gravity_layout_list),
     OVERVIEW("Overview", R.drawable.gravity_chart_column),
-    SHARING("Sharing", R.drawable.gravity_persons),
+    MEMBERS("Members", R.drawable.gravity_persons),
+    SHARING("Sharing", R.drawable.gravity_envelope),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,7 +86,7 @@ fun AppSettingsScreen(
                             SettingsGroup("Application", listOf(SettingsSection.GENERAL, SettingsSection.APPEARANCE, SettingsSection.LIST_SHORTCUTS, SettingsSection.ABOUT)) { section = it }
                             SettingsGroup("Account", listOf(SettingsSection.PROFILE, SettingsSection.SECURITY)) { section = it }
                             if (workspace != null) {
-                                val sections = listOf(SettingsSection.WORKSPACE, SettingsSection.LISTS, SettingsSection.OVERVIEW)
+                                val sections = listOf(SettingsSection.WORKSPACE, SettingsSection.LISTS, SettingsSection.OVERVIEW, SettingsSection.MEMBERS)
                                 SettingsGroup(workspace.name, if (workspace.isOwner) sections + SettingsSection.SHARING else sections) { section = it }
                             }
                         }
@@ -109,6 +110,9 @@ fun AppSettingsScreen(
                             }
                             SettingsSection.SHARING -> if (workspace?.isOwner == true) {
                                 key(workspace.id) { WorkspaceSharingSettings(model, workspace) }
+                            }
+                            SettingsSection.MEMBERS -> if (workspace != null) {
+                                key(workspace.id) { WorkspaceMembersSettings(model, workspace, onLeft = onBack) }
                             }
                             SettingsSection.OVERVIEW -> if (workspace != null) {
                                 SettingsCard {
