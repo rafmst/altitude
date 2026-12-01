@@ -140,7 +140,7 @@ Download artifacts from the completed workflow run in GitHub Actions. These buil
 
 Install Altitude from [GitHub Releases](https://github.com/rafmst/altitude/releases) to get in-app updates. On Linux, keep the executable AppImage in a writable location. On macOS, open the DMG and drag Altitude from the base of the mountain to the Applications folder at the top of the trail. The macOS bundle uses the project's ad-hoc signing setup and may require approval on first launch.
 
-In Altitude, open **Settings → About the app → Check for updates**. If a new version is available, choose **Install update**, then reopen Altitude when installation finishes.
+Altitude checks for updates when you open it. If a new version is available, choose **Install update** or **Later**. Reopen Altitude after installation finishes. You can also check manually under **Settings → About the app → Check for updates**.
 
 To configure the release workflow once, generate a Tauri updater key pair from `frontend/`. Keep the private key in a secure backup and reuse it for future releases so installed apps can verify them.
 

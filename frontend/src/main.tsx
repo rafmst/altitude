@@ -3,6 +3,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { isTauri } from "@tauri-apps/api/core";
 import { DesktopConnection } from "./components/organisms/DesktopConnection";
+import { StartupUpdatePrompt } from "./components/molecules/StartupUpdatePrompt";
 import { LinuxTitleBar } from "./components/molecules/LinuxTitleBar";
 import { migrateBrandPreferences } from "./branding";
 import { detectPlatform } from "./lib/platform";
@@ -27,5 +28,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       />
     )}
     <DesktopConnection />
+    {(macWindow || linuxWindow) && import.meta.env.VITE_DESKTOP_UPDATES === "true" && (
+      <StartupUpdatePrompt />
+    )}
   </React.StrictMode>,
 );
