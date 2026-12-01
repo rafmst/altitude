@@ -2792,8 +2792,20 @@ main {
   margin-top: 12px;
 }
 
-.workspace-invitation-status strong {
+.workspace-invitation-recipient {
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.workspace-invitation-recipient p {
+  margin: 4px 0 0;
+}
+
+.workspace-invitation-status-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
 }
 
 @media (max-width: 520px) {

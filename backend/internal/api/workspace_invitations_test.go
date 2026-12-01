@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -55,6 +56,17 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	}
 
 	decision := fmt.Sprintf("workspace-invitations/%.0f", invitation["id"])
+	resend := decision + "/resend"
+	send("POST", resend, outsider, nil, 404)
+	send("POST", resend, member, nil, 404)
+	deliveryErr = errors.New("relay unavailable")
+	send("POST", resend, owner, nil, 503)
+	deliveryErr = nil
+	send("POST", resend, owner, nil, 204)
+	send("POST", resend, owner, nil, 429)
+	if deliveries != 4 {
+		t.Fatalf("expected exactly one successful resend after the failed delivery, got %d calls", deliveries)
+	}
 	snapshot = send("GET", "workspace", member, nil, 200)
 	if len(snapshot["invitations"].([]any)) != 1 || len(snapshot["workspaces"].([]any)) != 0 {
 		t.Fatalf("pending invitation should appear in inbox only: %v", snapshot)
@@ -68,6 +80,7 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	send("PATCH", decision, outsider, object{"status": "accepted"}, 404)
 	send("PATCH", decision, member, object{"status": "accepted"}, 200)
 	send("PATCH", decision, member, object{"status": "accepted"}, 200)
+	send("POST", resend, owner, nil, 404)
 	send("PATCH", decision, member, object{"status": "ignored"}, 404)
 
 	snapshot = send("GET", "workspace"+scope, member, nil, 200)
@@ -120,4 +133,15 @@ func TestIgnoreWorkspaceInvitation(t *testing.T) {
 	if len(snapshot["invitations"].([]any)) != 0 || len(snapshot["workspaces"].([]any)) != 0 {
 		t.Fatalf("ignored invitation still appears in the inbox or switcher: %v", snapshot)
 	}
+	list := call(handler, "GET", route, owner, "", nil)
+	if list.Code != 200 || !strings.Contains(list.Body.String(), `"status":"inactive"`) {
+		t.Fatalf("owner cannot see the inactive invitation: %s", list.Body.String())
+	}
+	expect(t, call(handler, "POST", decision+"/resend", invitee, "", nil), 404)
+	expect(t, call(handler, "POST", decision+"/resend", owner, "", nil), 204)
+	snapshot = expect(t, call(handler, "GET", "workspace", invitee, "", nil), 200)
+	if len(snapshot["invitations"].([]any)) != 1 || len(snapshot["workspaces"].([]any)) != 0 {
+		t.Fatalf("reopened invitation should be pending without workspace access: %v", snapshot)
+	}
+	expect(t, call(handler, "PATCH", decision, invitee, "", object{"status": "accepted"}), 200)
 }

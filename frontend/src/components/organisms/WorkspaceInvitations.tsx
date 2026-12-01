@@ -193,7 +193,7 @@ export function WorkspaceInvitations({
 type SentInvitation = {
   id: number;
   email: string;
-  status: "pending" | "accepted";
+  status: "pending" | "accepted" | "inactive";
 };
 
 export function ShareWorkspace({ id }: { id: number }) {
@@ -201,6 +201,12 @@ export function ShareWorkspace({ id }: { id: number }) {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
+  const [resending, setResending] = useState<number | null>(null);
+  const [resendResult, setResendResult] = useState<{
+    id: number;
+    message: string;
+    failed: boolean;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const path = `/workspaces/${id}/invitations`;
@@ -221,6 +227,44 @@ export function ShareWorkspace({ id }: { id: number }) {
     };
   }, [path, attempt]);
 
+  async function resend(invitation: SentInvitation) {
+    if (resending !== null || busy) return;
+    setResending(invitation.id);
+    setError("");
+    setResendResult(null);
+    try {
+      await api.request(
+        `/workspace-invitations/${invitation.id}/resend`,
+        "POST",
+      );
+      setInvitations(
+        (items) =>
+          items?.map((item) =>
+            item.id === invitation.id ? { ...item, status: "pending" } : item,
+          ) ?? null,
+      );
+      setResendResult({
+        id: invitation.id,
+        message:
+          invitation.status === "inactive"
+            ? "Invitation sent"
+            : "Invitation resent",
+        failed: false,
+      });
+    } catch (error) {
+      setResendResult({
+        id: invitation.id,
+        message:
+          error instanceof Error
+            ? error.message
+            : "Could not resend the invitation.",
+        failed: true,
+      });
+    } finally {
+      setResending(null);
+    }
+  }
+
   return (
     <>
       <p className="settings-intro">
@@ -231,7 +275,21 @@ export function ShareWorkspace({ id }: { id: number }) {
         className="settings-card settings-form"
         onSubmit={async (event) => {
           event.preventDefault();
-          if (busy || invitations === null) return;
+          if (busy || resending !== null || invitations === null) return;
+          const existing = invitations.find(
+            (item) => item.email.toLowerCase() === email.trim().toLowerCase(),
+          );
+          if (existing) {
+            setSent(false);
+            setError(
+              existing.status === "accepted"
+                ? "This account already has access."
+                : existing.status === "inactive"
+                  ? "Use Invite again next to the inactive invitation below."
+                  : "Use Resend next to the pending invitation below.",
+            );
+            return;
+          }
           setBusy(true);
           setError("");
           setSent(false);
@@ -276,7 +334,9 @@ export function ShareWorkspace({ id }: { id: number }) {
           <Button
             type="submit"
             busy={busy}
-            disabled={invitations === null || !email.trim()}
+            disabled={
+              resending !== null || invitations === null || !email.trim()
+            }
           >
             Send invitation
           </Button>
@@ -301,10 +361,45 @@ export function ShareWorkspace({ id }: { id: number }) {
               className="settings-option workspace-invitation-status"
               key={invitation.id}
             >
-              <strong>{invitation.email}</strong>
-              <span>
-                {invitation.status === "pending" ? "Pending" : "Accepted"}
-              </span>
+              <div className="workspace-invitation-recipient">
+                <strong>{invitation.email}</strong>
+                {resendResult?.id === invitation.id && (
+                  <p
+                    className={resendResult.failed ? "error" : undefined}
+                    role={resendResult.failed ? "alert" : "status"}
+                  >
+                    {resendResult.message}
+                  </p>
+                )}
+              </div>
+              <div className="workspace-invitation-status-actions">
+                <span>
+                  {invitation.status === "pending"
+                    ? "Pending"
+                    : invitation.status === "inactive"
+                      ? "Inactive"
+                      : "Accepted"}
+                </span>
+                {invitation.status !== "accepted" && (
+                  <Button
+                    size="small"
+                    busy={resending === invitation.id}
+                    disabled={busy || resending !== null}
+                    aria-label={
+                      invitation.status === "inactive"
+                        ? `Invite again: ${invitation.email}`
+                        : `Resend invitation to ${invitation.email}`
+                    }
+                    onClick={() => void resend(invitation)}
+                  >
+                    {resending === invitation.id
+                      ? "Sending…"
+                      : invitation.status === "inactive"
+                        ? "Invite again"
+                        : "Resend"}
+                  </Button>
+                )}
+              </div>
             </div>
           ))}
         </section>

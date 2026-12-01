@@ -16,6 +16,7 @@ const workspaceAccess = `(w.user_id=? OR EXISTS (
 ))`
 
 var workspaceInvitationRoute = regexp.MustCompile(`^workspaces/([1-9][0-9]*)/invitations$`)
+var invitationResendRoute = regexp.MustCompile(`^workspace-invitations/([1-9][0-9]*)/resend$`)
 var invitationDecisionRoute = regexp.MustCompile(`^workspace-invitations/([1-9][0-9]*)$`)
 
 type invitationSender func(ctx context.Context, recipient, workspace, inviter string) error
@@ -44,12 +45,21 @@ func (q *request) invitations(path string) response {
 		switch method {
 		case "GET":
 			q.invitationWorkspace(id)
-			return response{q.rows(`SELECT i.id,u.email,i.status FROM workspace_invitations i
+			return response{q.rows(`SELECT i.id,u.email,
+				CASE WHEN i.status='ignored' THEN 'inactive' ELSE i.status END AS status
+				FROM workspace_invitations i
 				JOIN users u ON u.id=i.invitee_id
-				WHERE i.workspace_id=? AND i.status IN ('pending','accepted') ORDER BY i.id`, id), 200}
+				WHERE i.workspace_id=? ORDER BY i.id`, id), 200}
 		case "POST":
 			return q.invite(id)
 		}
+	}
+	if match := invitationResendRoute.FindStringSubmatch(path); match != nil && method == "POST" {
+		id, err := strconv.ParseInt(match[1], 10, 64)
+		if err != nil {
+			fail(404, "Invitation not found.")
+		}
+		return q.resendInvitation(id)
 	}
 	if path == "workspace-invitations" && method == "GET" {
 		return response{q.incomingInvitations(), 200}
@@ -101,13 +111,36 @@ func (q *request) invite(id int64) response {
 		if row == nil {
 			fail(409, "This account has already been invited.")
 		}
-		ctx, cancel := context.WithTimeout(q.ctx, 10*time.Second)
-		defer cancel()
-		if err := q.sendInvitation(ctx, invitee["email"].(string), workspace["name"].(string), workspace["inviter"].(string)); err != nil {
-			slog.Warn("workspace invitation email delivery failed")
-			fail(503, "Could not send the invitation email. Try again later.")
-		}
+		q.deliverInvitation(invitee["email"].(string), workspace["name"].(string), workspace["inviter"].(string))
 		row["email"] = invitee["email"]
 		return response{row, 201}
 	})
+}
+
+func (q *request) resendInvitation(id int64) response {
+	q.throttleBucket(digest("workspace-invite:" + strconv.FormatInt(q.user, 10)))
+	return q.transaction(func() response {
+		invitation := q.one(`SELECT i.last_resent_at, w.name, owner.name AS inviter, invitee.email
+			FROM workspace_invitations i JOIN workspaces w ON w.id=i.workspace_id
+			JOIN users owner ON owner.id=w.user_id JOIN users invitee ON invitee.id=i.invitee_id
+			WHERE i.id=? AND w.user_id=? AND i.status IN ('pending','ignored') FOR UPDATE OF i`, id, q.user)
+		if invitation == nil {
+			fail(404, "This invitation is unavailable or has already been accepted.")
+		}
+		if number(invitation["last_resent_at"]) > time.Now().Add(-30*time.Second).Unix() {
+			fail(429, "Please wait 30 seconds between resends.")
+		}
+		q.deliverInvitation(invitation["email"].(string), invitation["name"].(string), invitation["inviter"].(string))
+		q.exec("UPDATE workspace_invitations SET status='pending',last_resent_at=? WHERE id=?", time.Now().Unix(), id)
+		return response{nil, 204}
+	})
+}
+
+func (q *request) deliverInvitation(recipient, workspace, inviter string) {
+	ctx, cancel := context.WithTimeout(q.ctx, 10*time.Second)
+	defer cancel()
+	if err := q.sendInvitation(ctx, recipient, workspace, inviter); err != nil {
+		slog.Warn("workspace invitation email delivery failed")
+		fail(503, "Could not send the invitation email. Try again later.")
+	}
 }
