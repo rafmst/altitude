@@ -26,7 +26,9 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 		return expect(t, call(handler, method, path, token, "", body), status)
 	}
 
-	workspace := send("POST", "workspaces", owner, object{"name": "Shared plans"}, 201)
+	const avatar = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+gH1sAAAAASUVORK5CYII="
+	send("PATCH", "account", owner, object{"avatar": avatar}, 200)
+	workspace := send("POST", "workspaces", owner, object{"name": "Shared plans", "color": "#32846a"}, 201)
 	id := fmt.Sprintf("%.0f", workspace["id"])
 	scope := "?workspace_id=" + id
 	route := "workspaces/" + id
@@ -56,6 +58,10 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	snapshot = send("GET", "workspace", member, nil, 200)
 	if len(snapshot["invitations"].([]any)) != 1 || len(snapshot["workspaces"].([]any)) != 0 {
 		t.Fatalf("pending invitation should appear in inbox only: %v", snapshot)
+	}
+	inbox := snapshot["invitations"].([]any)[0].(map[string]any)
+	if inbox["workspace_color"] != "#32846a" || inbox["inviter_avatar"] != avatar || inbox["inviter_name"] != "Test" {
+		t.Fatal("pending invitation is missing workspace or inviter appearance")
 	}
 	send("GET", "workspace"+scope, member, nil, 404)
 	send("GET", taskRoute+scope, member, nil, 404)

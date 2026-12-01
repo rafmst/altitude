@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import * as api from "../../api";
 import type { WorkspaceInvitation } from "../../types";
+import { AltitudeLogo } from "../atoms/AltitudeLogo";
+import { ArrowRight, Envelope } from "../atoms/AppIcons";
 import { Button } from "../atoms/Button";
+import { UserAvatar } from "../atoms/UserAvatar";
 
 type Decision = "accepted" | "ignored";
 
@@ -75,66 +78,114 @@ export function WorkspaceInvitations({
   }
 
   return (
-    <main className="auth-screen">
-      <section
-        className="modal auth-card workspace-inbox"
-        aria-labelledby="workspace-inbox-title"
-      >
-        <h1 id="workspace-inbox-title" ref={title} tabIndex={-1}>
-          Workspace invitations
-        </h1>
-        {invitations === null && !error && (
-          <p role="status">Loading invitations…</p>
-        )}
-        {invitations?.length === 0 && <p>No pending invitations.</p>}
-        {invitations?.map((invitation) => (
-          <div className="settings-option" key={invitation.id}>
-            <div>
-              <strong>{invitation.workspace_name}</strong>
-              <p>Invited by {invitation.inviter_name}</p>
-            </div>
-            <div className="workspace-invitation-actions">
-              <Button
-                size="small"
-                busy={busy === invitation.id}
-                disabled={
-                  busy !== null ||
-                  (pendingAcceptance !== null &&
-                    pendingAcceptance !== invitation.id)
-                }
-                onClick={() => void decide(invitation, "accepted")}
-              >
-                {pendingAcceptance === invitation.id
-                  ? "Open workspace"
-                  : "Accept"}
-              </Button>
-              <Button
-                size="small"
-                variant="ghost"
-                disabled={busy !== null || pendingAcceptance !== null}
-                onClick={() => void decide(invitation, "ignored")}
-              >
-                Ignore
-              </Button>
-            </div>
-          </div>
-        ))}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="workspace-invitation-actions">
-          {invitations === null && error && (
-            <Button onClick={() => setAttempt((value) => value + 1)}>
-              Try again
-            </Button>
-          )}
+    <main className="workspace-inbox-page">
+      <div className="workspace-inbox">
+        <nav className="workspace-inbox-nav" aria-label="Invitation navigation">
+          <AltitudeLogo size={32} />
           <Button variant="ghost" disabled={busy !== null} onClick={onClose}>
-            Done
+            <ArrowRight size={16} className="workspace-inbox-back-arrow" />
+            Back to Altitude
           </Button>
-        </div>
-      </section>
+        </nav>
+        <header className="workspace-inbox-header">
+          <h1 id="workspace-inbox-title" ref={title} tabIndex={-1}>
+            Workspace invitations
+          </h1>
+          <p>
+            Accept an invitation to find the shared workspace in your switcher.
+          </p>
+        </header>
+
+        {invitations === null && !error && (
+          <div className="workspace-inbox-state" role="status">
+            Loading invitations…
+          </div>
+        )}
+        {invitations?.length === 0 && (
+          <div className="workspace-inbox-state" role="status">
+            <Envelope size={24} />
+            <strong>No pending invitations</strong>
+          </div>
+        )}
+        {invitations !== null && invitations.length > 0 && (
+          <ul
+            className="workspace-inbox-list"
+            aria-labelledby="workspace-inbox-title"
+          >
+            {invitations.map((invitation) => (
+              <li className="workspace-inbox-item" key={invitation.id}>
+                <div className="workspace-inbox-identity">
+                  <span
+                    className="workspace-avatar"
+                    aria-hidden="true"
+                    style={
+                      {
+                        "--workspace-color": invitation.workspace_color,
+                      } as CSSProperties
+                    }
+                  >
+                    {Array.from(
+                      invitation.workspace_name.trim(),
+                    )[0]?.toUpperCase() || "?"}
+                  </span>
+                  <div>
+                    <h2>{invitation.workspace_name}</h2>
+                    <p className="workspace-inbox-inviter">
+                      <UserAvatar
+                        name={invitation.inviter_name}
+                        avatar={invitation.inviter_avatar}
+                      />
+                      <span>Invited by {invitation.inviter_name}</span>
+                    </p>
+                  </div>
+                </div>
+                <div className="workspace-invitation-actions">
+                  <Button
+                    variant="ghost"
+                    disabled={busy !== null || pendingAcceptance !== null}
+                    aria-label={`Ignore invitation to ${invitation.workspace_name}`}
+                    onClick={() => void decide(invitation, "ignored")}
+                  >
+                    Ignore
+                  </Button>
+                  <Button
+                    className="workspace-inbox-accept"
+                    busy={busy === invitation.id}
+                    disabled={
+                      busy !== null ||
+                      (pendingAcceptance !== null &&
+                        pendingAcceptance !== invitation.id)
+                    }
+                    aria-label={
+                      pendingAcceptance === invitation.id
+                        ? `Open workspace ${invitation.workspace_name}`
+                        : `Accept invitation to ${invitation.workspace_name}`
+                    }
+                    onClick={() => void decide(invitation, "accepted")}
+                  >
+                    {pendingAcceptance === invitation.id
+                      ? "Open workspace"
+                      : "Accept"}
+                    <ArrowRight size={16} />
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {error && (
+          <div className="workspace-inbox-error">
+            <p className="error" role="alert">
+              {error}
+            </p>
+            {invitations === null && (
+              <Button onClick={() => setAttempt((value) => value + 1)}>
+                Try again
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
     </main>
   );
 }

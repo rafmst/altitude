@@ -48,7 +48,9 @@ export type WorkspaceInvitation = {
   id: number;
   workspace_id: number;
   workspace_name: string;
+  workspace_color: string;
   inviter_name: string;
+  inviter_avatar: string | null;
 };
 export type UserProfile = {
   id: number;

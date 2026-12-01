@@ -246,7 +246,7 @@ The API sends invitation emails through an SMTP relay that supports STARTTLS. Se
 
 If the relay rejects the email or is unavailable, the invite form reports the failure and allows a retry.
 
-To use the Brevo transactional API, set `BREVO_API_KEY` to a key restricted to transactional email and `BREVO_FROM` to a verified Brevo sender. Optionally set `BREVO_LOGO_URL` to a public HTTPS PNG for reset emails sent through the API. Set these variables on the API service or in your local Compose environment. Keep keys out of version control. Altitude uses the Brevo API when its key is present and uses SMTP when it is absent.
+To use the Brevo transactional API, set `BREVO_API_KEY` to a key restricted to transactional email and `BREVO_FROM` to a verified Brevo sender. Optionally set `BREVO_LOGO_URL` to a public HTTPS PNG for reset and invitation emails sent through the API. Set these variables on the API service or in your local Compose environment. Keep keys out of version control. Altitude uses the Brevo API when its key is present and uses SMTP when it is absent.
 
 ## Favorites and three task statuses
 

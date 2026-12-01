@@ -1,0 +1,16 @@
+{{define "content"}}
+              <p style="margin:0 0 22px;color:#51485e;font-size:16px;line-height:1.5;">{{.Inviter}} invited you to join a shared workspace on Altitude.</p>
+              <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color:#efe8ff;border-radius:12px;">
+                <tr>
+                  <td style="padding:20px 18px;">
+                    <div style="color:#493483;font-size:13px;font-weight:700;">Workspace</div>
+                    <div style="margin-top:6px;color:#362263;font-size:23px;line-height:1.25;font-weight:700;overflow-wrap:anywhere;">{{.Workspace}}</div>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:22px 0 14px;">
+                <a href="{{.ReviewURL}}" style="display:inline-block;background-color:#563b9c;border-radius:8px;padding:12px 18px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">Review invitation</a>
+              </p>
+              <p style="margin:0 0 24px;color:#51485e;font-size:14px;line-height:1.5;">Sign in with this email address to accept or ignore the invitation.</p>
+              <p style="margin:0;padding-top:18px;border-top:1px solid #e7e2ef;color:#51485e;font-size:14px;line-height:1.5;">If you weren’t expecting this invitation, you can ignore this email.</p>
+{{end}}

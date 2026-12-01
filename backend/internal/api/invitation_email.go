@@ -14,23 +14,9 @@ import (
 	"net/mail"
 	"net/smtp"
 	"net/textproto"
-	"net/url"
 	"os"
 	"strings"
 )
-
-func sendWorkspaceInvitation(ctx context.Context, recipient, workspace, inviter string) error {
-	link, err := url.Parse(os.Getenv("ALTITUDE_WEB_URL"))
-	if err != nil || link.Hostname() == "" || link.User != nil || link.Fragment != "" ||
-		(link.Scheme != "https" && link.Scheme != "http") {
-		return errors.New("invalid invitation link configuration")
-	}
-	query := link.Query()
-	query.Set("invitations", "1")
-	link.RawQuery = query.Encode()
-	message := fmt.Sprintf("%s invited you to join %q on Altitude.\r\n\r\nOpen Altitude and sign in with this email address to accept or ignore the invitation.\r\n%s\r\n", strings.Join(strings.Fields(inviter), " "), workspace, link)
-	return sendEmail(ctx, recipient, "Altitude workspace invitation", message, "")
-}
 
 func sendEmail(ctx context.Context, recipient, subject, plain, html string) error {
 	if key := os.Getenv("BREVO_API_KEY"); key != "" {

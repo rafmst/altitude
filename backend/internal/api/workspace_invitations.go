@@ -27,7 +27,8 @@ func (q *request) workspaces() []object {
 }
 
 func (q *request) incomingInvitations() []object {
-	return q.rows(`SELECT i.id,w.id AS workspace_id,w.name AS workspace_name,u.name AS inviter_name
+	return q.rows(`SELECT i.id,w.id AS workspace_id,w.name AS workspace_name,w.color AS workspace_color,
+		u.name AS inviter_name,u.avatar AS inviter_avatar
 		FROM workspace_invitations i JOIN workspaces w ON w.id=i.workspace_id
 		JOIN users u ON u.id=w.user_id
 		WHERE i.invitee_id=? AND i.status='pending' ORDER BY i.id`, q.user)

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 
 export function UserAvatar({
-  email,
+  email = "",
   name,
   avatar,
 }: {
-  email: string;
+  email?: string;
   name: string;
   avatar?: string | null;
 }) {
