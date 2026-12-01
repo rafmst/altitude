@@ -10,6 +10,7 @@ import { useDragOrder } from "./hooks/useDragOrder";
 import { listTaskPrefixes, taskReference } from "./lib/taskReferences";
 import type { AppTheme } from "./components/molecules/AppearanceSelector";
 import { AppSettings } from "./components/organisms/AppSettings";
+import { WorkspaceInvitations } from "./components/organisms/WorkspaceInvitations";
 import { WorkspaceSettings } from "./components/organisms/WorkspaceSettings";
 import { isSuperPressed } from "./lib/keyboardModifiers";
 import { taskSelectionRange } from "./lib/taskSelection";
@@ -28,6 +29,7 @@ import { ListIcon } from "./components/atoms/ListIcon";
 import { ListAppearancePicker } from "./components/molecules/ListAppearancePicker";
 import { AltitudeLogo } from "./components/atoms/AltitudeLogo";
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -39,6 +41,8 @@ import {
   Copy,
   Search,
   Gear,
+  Persons,
+  Envelope,
   Hash,
   CircleCheck,
   NewestFirst,
@@ -68,6 +72,7 @@ import { AuthScreen } from "./components/organisms/AuthScreen";
 import type {
   Workspace,
   WorkspaceInfo,
+  WorkspaceInvitation,
   Task,
   TaskList,
   TaskSort,
@@ -103,6 +108,12 @@ export default function App() {
     return () => window.removeEventListener("scroll", update);
   }, []);
   const [workspaceMenuRequest, setWorkspaceMenuRequest] = useState(0);
+  const [showInvitations, setShowInvitations] = useState(
+    () => new URLSearchParams(window.location.search).get("invitations") === "1",
+  );
+  const updateInvitations = useCallback((invitations: WorkspaceInvitation[]) => {
+    setData((current) => ({ ...current, invitations }));
+  }, []);
   const [selectedTaskIds, setSelectedTaskIds] = useState<number[]>([]);
   const selectionAnchor = useRef<number | null>(null);
   const [bulkDelete, setBulkDelete] = useState(false);
@@ -334,6 +345,7 @@ export default function App() {
           setData(w);
           setListId(w.lists[0]?.id || 0);
           setMode(w.workspace ? "account" : "setup");
+          if (w.invitations?.length) setShowInvitations(true);
         } else setMode("auth");
       })
       .catch(() => {
@@ -394,6 +406,7 @@ export default function App() {
     !taskToDelete &&
     !bulkDelete &&
     !workspaceEditor &&
+    !showInvitations &&
     !settings;
   function getHoveredTask() {
     return data.tasks.find(
@@ -507,6 +520,7 @@ export default function App() {
         !task &&
         !taskToDelete &&
         !workspaceEditor &&
+        !showInvitations &&
         !settings,
       run: () => {
         if (mobile) setSidebar(true);
@@ -948,6 +962,7 @@ export default function App() {
     setSearch("");
     setError("");
     setMode(workspace.workspace ? "account" : "setup");
+    if (workspace.invitations?.length) setShowInvitations(true);
   }
   async function switchWorkspace(id: number) {
     setMode("loading");
@@ -984,6 +999,32 @@ export default function App() {
       setSettings({ kind: "workspace", id: data.workspace.id, section });
     else setSettings({ kind: "app", section });
   }
+  if (showInvitations && (mode === "account" || mode === "setup")) {
+    return (
+      <WorkspaceInvitations
+        onLoaded={updateInvitations}
+        onClose={() => {
+          setShowInvitations(false);
+          const url = new URL(window.location.href);
+          if (url.searchParams.has("invitations")) {
+            url.searchParams.delete("invitations");
+            window.history.replaceState(window.history.state, "", url);
+          }
+        }}
+        onAccepted={async (id) => {
+          const next = await api.workspace(id);
+          setData(next);
+          setListId(next.lists[0]?.id || 0);
+          setTask(null);
+          setDraftTask(null);
+          setModal(null);
+          setSearch("");
+          setError("");
+          setMode("account");
+        }}
+      />
+    );
+  }
   if (settings && mode === "account") {
     if (settings.kind === "app")
       return (
@@ -991,6 +1032,7 @@ export default function App() {
           section={settings.section ?? "general"}
           onSection={navigateSettings}
           workspaceName={data.workspace?.name}
+          canShareWorkspace={data.workspace?.is_owner !== false}
           theme={theme}
           onTheme={setTheme}
           onProfileSaved={(profile) =>
@@ -1092,6 +1134,7 @@ export default function App() {
     return (
       <WorkspaceSetup
         name={data.user?.name || ""}
+        onInvitations={() => setShowInvitations(true)}
         onCreated={async (sound, id) => {
           setWelcomeSound(sound);
           const workspace = await api.workspace(id);
@@ -1160,6 +1203,11 @@ export default function App() {
                 >
                   {(data.workspace?.name || "Altitude").charAt(0).toUpperCase()}
                 </span>
+                {data.workspace?.is_shared && (
+                  <span className="workspace-shared-icon" role="img" aria-label="Shared workspace" title="Shared workspace">
+                    <Persons size={14} />
+                  </span>
+                )}
                 <strong>{data.workspace?.name || "Altitude"}</strong>
                 <ChevronDown size={14} />
               </>
@@ -1167,7 +1215,7 @@ export default function App() {
             items={[
               ...workspaceOptions.map((workspace, index) => ({
                 id: `workspace-${workspace.id}`,
-                label: workspace.name,
+                label: workspace.is_shared ? `${workspace.name} (shared workspace)` : workspace.name,
                 content: (
                   <span className="workspace-option">
                     <span
@@ -1180,6 +1228,11 @@ export default function App() {
                     >
                       {workspace.name.charAt(0).toUpperCase()}
                     </span>
+                    {workspace.is_shared && (
+                      <span className="workspace-shared-icon" role="img" aria-label="Shared workspace" title="Shared workspace">
+                        <Persons size={14} />
+                      </span>
+                    )}
                     {workspace.name}
                   </span>
                 ),
@@ -1193,6 +1246,21 @@ export default function App() {
                   void switchWorkspace(workspace.id);
                 },
               })),
+              ...(data.workspace && data.workspace.is_owner !== false ? [{
+                id: "share-workspace",
+                label: "Share workspace",
+                icon: <Persons size={16} />,
+                separatorBefore: true,
+                onSelect: () => navigateSettings("workspace-sharing"),
+              }] : []),
+              {
+                id: "workspace-invitations",
+                label: data.invitations?.length
+                  ? `Workspace invitations (${data.invitations.length})`
+                  : "Workspace invitations",
+                icon: <Envelope size={16} />,
+                onSelect: () => setShowInvitations(true),
+              },
               {
                 id: "new-workspace",
                 label: "Create workspace",

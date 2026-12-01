@@ -40,12 +40,15 @@ type queryer interface {
 	QueryxContext(context.Context, string, ...any) (*sqlx.Rows, error)
 }
 type request struct {
-	db              queryer
-	ctx             context.Context
-	r               *http.Request
-	w               http.ResponseWriter
-	user, workspace int64
-	body            object
+	db                 queryer
+	ctx                context.Context
+	r                  *http.Request
+	w                  http.ResponseWriter
+	user, workspace    int64
+	workspaceOwner     int64
+	sendInvitation     invitationSender
+	queuePasswordReset func(string) bool
+	body               object
 }
 type response struct {
 	value  any
@@ -53,6 +56,11 @@ type response struct {
 }
 
 func New(db *sqlx.DB) http.Handler {
+	return newHandler(db, sendWorkspaceInvitation, sendPasswordResetEmail)
+}
+
+func newHandler(db *sqlx.DB, sendInvitation invitationSender, sendReset resetSender) http.Handler {
+	queueReset := passwordResetQueue(db, sendReset)
 	router := chi.NewRouter()
 	router.Use(middleware.RequestID, middleware.Recoverer)
 	handler := func(w http.ResponseWriter, r *http.Request) {
@@ -91,7 +99,7 @@ func New(db *sqlx.DB) http.Handler {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 		defer cancel()
-		q := &request{db: db, ctx: ctx, r: r, w: w, body: object{}}
+		q := &request{db: db, ctx: ctx, r: r, w: w, body: object{}, sendInvitation: sendInvitation, queuePasswordReset: queueReset}
 		if r.Method == "POST" || r.Method == "PATCH" || r.Method == "DELETE" {
 			raw, err := io.ReadAll(io.LimitReader(r.Body, 65537))
 			must(err)
@@ -257,11 +265,11 @@ func color(v any, message string) string {
 	return s
 }
 func (q *request) owned(kind string, id int64) object {
-	query := "SELECT l.* FROM lists l WHERE l.id=? AND l.user_id=? AND l.workspace_id=?"
+	query := "SELECT l.* FROM lists l WHERE l.id=? AND l.workspace_id=?"
 	if kind == "tasks" {
-		query = "SELECT t.* FROM tasks t JOIN lists l ON l.id=t.list_id WHERE t.id=? AND l.user_id=? AND l.workspace_id=?"
+		query = "SELECT t.* FROM tasks t JOIN lists l ON l.id=t.list_id WHERE t.id=? AND l.workspace_id=?"
 	}
-	row := q.one(query, id, q.user, q.workspace)
+	row := q.one(query, id, q.workspace)
 	if row == nil {
 		fail(404, "Not found.")
 	}
@@ -274,11 +282,12 @@ func (q *request) snapshot(workspaces []object, workspace object) response {
 	}
 	return response{object{
 		"list_shortcuts": q.listShortcuts(),
+		"invitations":    q.incomingInvitations(),
 		"user":           q.one("SELECT id,name,email,avatar FROM users WHERE id=?", q.user),
 		"workspace":      workspace,
 		"workspaces":     workspaces,
-		"lists":          q.rows("SELECT id,name,description,color,icon,is_favorite,position,favorite_position,view_mode,status_filter,task_sort,sort_descending FROM lists WHERE user_id=? AND workspace_id=? ORDER BY position,id", q.user, id),
-		"tasks":          q.rows("SELECT t.* FROM tasks t JOIN lists l ON l.id=t.list_id WHERE l.user_id=? AND l.workspace_id=? ORDER BY t.position,t.id", q.user, id),
+		"lists":          q.rows("SELECT id,name,description,color,icon,is_favorite,position,favorite_position,view_mode,status_filter,task_sort,sort_descending FROM lists WHERE workspace_id=? ORDER BY position,id", id),
+		"tasks":          q.rows("SELECT t.* FROM tasks t JOIN lists l ON l.id=t.list_id WHERE l.workspace_id=? ORDER BY t.position,t.id", id),
 	}, 200}
 }
 func (q *request) dispatch(path string) response {
@@ -305,7 +314,10 @@ func (q *request) dispatch(path string) response {
 			return q.saveListShortcuts()
 		}
 	}
-	workspaces := q.rows("SELECT id,name,description,color FROM workspaces WHERE user_id=? ORDER BY id", q.user)
+	if strings.HasPrefix(path, "workspace-invitations") || workspaceInvitationRoute.MatchString(path) {
+		return q.invitations(path)
+	}
+	workspaces := q.workspaces()
 	if path == "workspaces" && method == "GET" {
 		return response{workspaces, 200}
 	}
@@ -313,7 +325,7 @@ func (q *request) dispatch(path string) response {
 		name := text(q.body, "name", 120, true)
 		desc := text(q.body, "description", 2000, false)
 		c := color(defaults(q.body, "color", "#9271df"), "Invalid workspace color.")
-		return response{q.one("INSERT INTO workspaces(user_id,name,description,color) VALUES(?,?,?,?) RETURNING id,name,description,color", q.user, name, desc, c), 201}
+		return response{q.one("INSERT INTO workspaces(user_id,name,description,color) VALUES(?,?,?,?) RETURNING id,name,description,color,user_id AS owner_id,TRUE AS is_owner,FALSE AS is_shared", q.user, name, desc, c), 201}
 	}
 	if strings.HasPrefix(path, "workspaces/") && method == "DELETE" {
 		id, err := strconv.ParseInt(strings.TrimPrefix(path, "workspaces/"), 10, 64)
@@ -329,7 +341,7 @@ func (q *request) dispatch(path string) response {
 				fail(422, "Type the workspace name exactly to confirm deletion.")
 			}
 			q.exec("DELETE FROM workspaces WHERE id=? AND user_id=?", id, q.user)
-			remaining := q.rows("SELECT id,name,description,color FROM workspaces WHERE user_id=? ORDER BY id", q.user)
+			remaining := q.workspaces()
 			var next object
 			for _, candidate := range remaining {
 				if next == nil || strconv.FormatInt(number(candidate["id"]), 10) == q.r.URL.Query().Get("workspace_id") {
@@ -364,6 +376,7 @@ func (q *request) dispatch(path string) response {
 	}
 	if workspace != nil {
 		q.workspace = number(workspace["id"])
+		q.workspaceOwner = number(workspace["owner_id"])
 	}
 	if (path == "workspace" || strings.HasPrefix(path, "workspaces/")) && method == "PATCH" {
 		id := q.workspace
@@ -379,7 +392,7 @@ func (q *request) dispatch(path string) response {
 			fail(404, "Workspace not found.")
 		}
 		v := merge(current, q.body)
-		return response{q.one("UPDATE workspaces SET name=?,description=?,color=? WHERE id=? AND user_id=? RETURNING id,name,description,color", text(v, "name", 120, true), text(v, "description", 2000, false), color(v["color"], "Invalid workspace color."), id, q.user), 200}
+		return response{q.one("UPDATE workspaces SET name=?,description=?,color=? WHERE id=? AND user_id=? RETURNING id,name,description,color,user_id AS owner_id,TRUE AS is_owner, EXISTS (SELECT 1 FROM workspace_invitations i WHERE i.workspace_id=workspaces.id AND i.status='accepted') AS is_shared", text(v, "name", 120, true), text(v, "description", 2000, false), color(v["color"], "Invalid workspace color."), id, q.user), 200}
 	}
 	if path == "workspace" && method == "GET" {
 		return q.snapshot(workspaces, workspace)

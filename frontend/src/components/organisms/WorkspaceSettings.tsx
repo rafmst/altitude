@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button } from "../atoms/Button";
 import { ListIcon } from "../atoms/ListIcon";
 import { ConfirmationModal } from "../molecules/ConfirmationModal";
+import { ShareWorkspace } from "./WorkspaceInvitations";
 import { SettingsLayout } from "./SettingsLayout";
 import { listColors } from "../../constants/listAppearance";
 import type { TaskList, WorkspaceInfo } from "../../types";
@@ -42,6 +43,7 @@ export function WorkspaceSettings({
   const [pendingNavigation, setPendingNavigation] = useState<
     (() => void) | null
   >(null);
+  const canManage = workspace.is_owner !== false;
   const dirty =
     name !== workspace.name ||
     description !== workspace.description ||
@@ -57,7 +59,7 @@ export function WorkspaceSettings({
         sidebarWidth={sidebarWidth}
         title="Settings"
         subtitle="Preferences and workspace"
-        menus={settingsMenus(workspace.name)}
+        menus={settingsMenus(workspace.name, canManage)}
         section={section}
         onSection={(next) => {
           if (next.startsWith("workspace-")) onSection(next);
@@ -65,7 +67,8 @@ export function WorkspaceSettings({
         }}
         onBack={() => leave(onBack)}
       >
-        {section === "workspace-general" && (
+        {section === "workspace-sharing" && canManage && <ShareWorkspace id={workspace.id} />}
+        {section === "workspace-general" && canManage && (
           <>
             <p className="settings-intro">
               Give this workspace its own name and identity.
@@ -170,6 +173,13 @@ export function WorkspaceSettings({
               </Button>
             </section>
           </>
+        )}
+        {section === "workspace-general" && !canManage && (
+          <section className="settings-card">
+            <h2>{workspace.name}</h2>
+            {workspace.description && <p>{workspace.description}</p>}
+            <p>Shared with you</p>
+          </section>
         )}
         {section === "workspace-lists" && (
           <>

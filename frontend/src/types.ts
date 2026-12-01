@@ -41,6 +41,14 @@ export type WorkspaceInfo = {
   name: string;
   description: string;
   color: string;
+  is_owner?: boolean;
+  is_shared?: boolean;
+};
+export type WorkspaceInvitation = {
+  id: number;
+  workspace_id: number;
+  workspace_name: string;
+  inviter_name: string;
 };
 export type UserProfile = {
   id: number;
@@ -52,6 +60,7 @@ export type Workspace = {
   user?: UserProfile;
   workspace?: WorkspaceInfo | null;
   workspaces?: WorkspaceInfo[];
+  invitations?: WorkspaceInvitation[];
   lists: TaskList[];
   tasks: Task[];
 };

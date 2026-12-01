@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { AltitudeLogo } from "../atoms/AltitudeLogo";
 import { ArrowUpRight } from "../atoms/AppIcons";
 import { PasswordInput } from "../molecules/PasswordInput";
+import { PasswordReset } from "./PasswordReset";
 import * as api from "../../api";
 export function AuthScreen({
   onAuthenticated,
@@ -12,6 +13,9 @@ export function AuthScreen({
 }) {
   const server = useServerConnection();
   const [register, setRegister] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [passwordReset, setPasswordReset] = useState(false);
+  const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -43,6 +47,17 @@ export function AuthScreen({
       setBusy(false);
     }
   }
+  if (resetting)
+    return (
+      <PasswordReset
+        initialEmail={email}
+        onExit={(address, completed) => {
+          setEmail(address);
+          setPasswordReset(completed);
+          setResetting(false);
+        }}
+      />
+    );
   return (
     <div className="auth-screen">
       <form className="modal auth-card" onSubmit={submit}>
@@ -56,6 +71,9 @@ export function AuthScreen({
             ? "A simple space for your lists and tasks."
             : "Sign in to your lists and tasks."}
         </p>
+        {passwordReset && (
+          <p role="status">Password updated. Sign in with your new password.</p>
+        )}
         {server && (
           <div className="server-connection-summary">
             <span title={server.url}>{server.url.replace(/\/api$/, "")}</span>
@@ -89,6 +107,8 @@ export function AuthScreen({
             type="email"
             autoComplete="email"
             placeholder="you@example.com"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
             required
             autoFocus
             disabled={busy}
@@ -108,6 +128,19 @@ export function AuthScreen({
             disabled={busy}
           />
         </div>
+        {!register && (
+          <button
+            type="button"
+            className="auth-switch"
+            disabled={busy}
+            onClick={() => {
+              setError("");
+              setResetting(true);
+            }}
+          >
+            Forgot password?
+          </button>
+        )}
         {register && (
           <div>
             <label htmlFor="confirm-password">Confirm password</label>
@@ -143,6 +176,7 @@ export function AuthScreen({
           disabled={busy}
           onClick={() => {
             setRegister(!register);
+            setPasswordReset(false);
             setError("");
           }}
         >

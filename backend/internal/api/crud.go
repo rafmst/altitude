@@ -84,7 +84,7 @@ func (q *request) crud(path string) response {
 			}
 		}
 		if id == 0 {
-			values["user_id"] = q.user
+			values["user_id"] = q.workspaceOwner
 			values["workspace_id"] = q.workspace
 		}
 	} else {
@@ -223,8 +223,8 @@ func (q *request) reorder(path string) response {
 		if kind == "tasks" {
 			rows = q.rows("SELECT id FROM tasks WHERE list_id=? FOR UPDATE", parent)
 		} else {
-			query := "SELECT id FROM lists WHERE workspace_id=? AND user_id=?"
-			args := []any{parent, q.user}
+			query := "SELECT id FROM lists WHERE workspace_id=?"
+			args := []any{parent}
 			if favorite != nil {
 				query += " AND is_favorite=?"
 				args = append(args, favorite)

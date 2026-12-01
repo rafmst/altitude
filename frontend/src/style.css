@@ -2634,3 +2634,34 @@ main {
   font-size: 11px;
   white-space: nowrap;
 }
+
+.workspace-shared-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.workspace-inbox {
+  width: 480px;
+  max-width: 100%;
+}
+
+.workspace-inbox .settings-option {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.workspace-inbox .settings-option p {
+  margin: 4px 0 0;
+}
+
+.workspace-inbox .settings-option strong,
+.workspace-invitation-status strong {
+  overflow-wrap: anywhere;
+}
+
+.workspace-invitation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

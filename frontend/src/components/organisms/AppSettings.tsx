@@ -19,6 +19,7 @@ export function AppSettings({
   section,
   onSection,
   workspaceName,
+  canShareWorkspace,
   theme,
   onTheme,
   onProfileSaved,
@@ -35,6 +36,7 @@ export function AppSettings({
   section: string;
   onSection: (section: string) => void;
   workspaceName?: string;
+  canShareWorkspace: boolean;
   theme: AppTheme;
   onTheme: (theme: AppTheme) => void;
   onProfileSaved: (profile: UserProfile) => void;
@@ -67,7 +69,7 @@ export function AppSettings({
       sidebarWidth={sidebarWidth}
       title="Settings"
       subtitle="Preferences and workspace"
-      menus={settingsMenus(workspaceName)}
+      menus={settingsMenus(workspaceName, canShareWorkspace)}
       section={section}
       onSection={onSection}
       onBack={onBack}
