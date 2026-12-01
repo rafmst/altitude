@@ -21,6 +21,9 @@ services:
     restart: on-failure
   api:
     image: localhost:5099/altitude-api:bundle
+    env_file:
+      - path: ${APP_DATA_DIR}/data/mail.env
+        required: false
     environment:
       DATABASE_URL: postgres://altitude:${APP_ALTITUDE_DB_PASSWORD}@altitude-private_db_1:5432/altitude?sslmode=disable
       COOKIE_SECURE: '0'

@@ -130,7 +130,7 @@ The command updates the web and desktop manifests and lockfiles, the Android ver
 
 Pushing a version tag that starts with `v`, such as `v0.1.2`, runs the macOS, Linux, and Android GitHub Actions workflows. Each run uploads a commit-labelled artifact, retained for 14 days:
 
-- **macOS builds:** `Altitude-macos-universal.app.zip`, containing an app for Apple Silicon and Intel Macs. It is ad-hoc signed and unnotarized; macOS may require explicit approval to open it.
+- **macOS builds:** `Altitude-macos-universal.dmg` and `Altitude-macos-universal.app.zip` for Apple Silicon and Intel Macs. The app is ad-hoc signed and unnotarized, so macOS may require explicit approval to open it.
 - **Linux builds:** an x86_64 `.AppImage`, built on Ubuntu 22.04. Make the downloaded file executable (`chmod +x *.AppImage`) before running it.
 - **Android builds:** `app-debug.apk`, an installable debug build of the standalone Kotlin client. It uses the runner’s debug signing key, so installing a later CI build may require uninstalling the previous one (which clears local app settings). For updates signed with a persistent key, use the documented alpha build process.
 
@@ -138,7 +138,7 @@ Download artifacts from the completed workflow run in GitHub Actions. These buil
 
 ### Desktop releases and updates
 
-Install Altitude from [GitHub Releases](https://github.com/rafmst/altitude/releases) to get in-app updates. On Linux, keep the executable AppImage in a writable location. On macOS, extract the universal archive and move the app to a writable Applications folder. The macOS bundle uses the project's ad-hoc signing setup and may require approval on first launch.
+Install Altitude from [GitHub Releases](https://github.com/rafmst/altitude/releases) to get in-app updates. On Linux, keep the executable AppImage in a writable location. On macOS, open the DMG and drag Altitude from the base of the mountain to the Applications folder at the top of the trail. The macOS bundle uses the project's ad-hoc signing setup and may require approval on first launch.
 
 In Altitude, open **Settings → About the app → Check for updates**. If a new version is available, choose **Install update**, then reopen Altitude when installation finishes.
 
@@ -181,6 +181,8 @@ The desktop app asks for your server URL before sign-in. Enter the HTTP or HTTPS
 npm run tauri build
 ```
 
+To build just the mountain installer on macOS with both Rust targets installed, run `npm run tauri build -- --target universal-apple-darwin --bundles dmg -- --locked` from `frontend/`. The installer appears under `src-tauri/target/universal-apple-darwin/release/bundle/dmg/`.
+
 Desktop builds accept HTTP for private LAN/Tailscale servers and HTTPS with trusted system or public certificates.
 
 The native bridge accepts only relative API paths and known HTTP methods. It disables redirects and keeps the refresh cookie in native code, backed by the OS credential store (macOS Keychain, Windows Credential Manager, or Linux Secret Service). Access tokens remain in JS memory. Sessions resume after quitting and reopening; sign-out and server changes clear the saved session. Expired or revoked sessions require sign-in. Tokens are not written into localStorage or plaintext files.
@@ -189,7 +191,7 @@ When connecting to the native Umbrel app, the package must whitelist `/api/*` th
 
 ## Authentication
 
-Access tokens are random opaque bearer tokens valid for 15 minutes. Refresh tokens expire after 30 days, rotate on every refresh, and use HttpOnly/SameSite=Strict cookies (Secure in production). Only SHA-256 token hashes are stored in the database. Refresh token replay revokes the entire session family, including its access tokens. Passwords use Argon2id. Login and registration share a 20-attempt/15-minute per-IP database-backed rate limit. All list/task queries enforce ownership, including moves between lists. The API ignores proxy forwarding headers by default; configure trusted proxies deliberately if your host requires them.
+Access tokens are random opaque bearer tokens valid for 15 minutes. Refresh tokens expire after 30 days, rotate on every refresh, and use HttpOnly/SameSite=Strict cookies (Secure in production). Only SHA-256 token hashes are stored in the database. Refresh token replay revokes the entire session family, including its access tokens. Passwords use Argon2id. Login and registration share a 20-attempt/15-minute per-IP database-backed rate limit. List and task queries require access to their workspace, including moves between lists. The API ignores proxy forwarding headers by default; configure trusted proxies deliberately if your host requires them.
 
 ## Verification
 
@@ -226,6 +228,27 @@ The macOS and Android app identifier is `eu.rafms.altitude`. Android alpha build
 Task completion checkboxes are 18 × 18 pixels. Drag the desktop sidebar's right edge to resize it (180–480 pixels, constrained to keep the task pane usable). The width is stored in this device/browser's localStorage under `altitude.sidebarWidth`; mobile uses a separate fixed drawer. Focus the divider and press Left/Right to resize by 10 pixels, Home/End for the limits, or double-click to reset to 225 pixels.
 
 General interface icons use the official `@gravity-ui/icons` React components, bundled with the app. The 16 abstract list icons remain separate. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the MIT license notice. No runtime icon CDN is used.
+
+## Password reset on the web
+
+Choose **Forgot password?** on the sign-in screen. If the email belongs to an Altitude account, the server sends a six-digit code that expires after 10 minutes. Enter the code, choose a new password, then sign in. Resetting a password signs that account out on other devices. The API uses the SMTP relay settings below to send these emails.
+
+## Shared workspaces on the web
+
+Open the workspace switcher and choose **Share workspace**. Enter the email address of an existing Altitude account on the same server. The invitation stays pending until that account accepts it. The recipient can open **Workspace invitations** from the email link or the workspace switcher and choose **Accept** or **Ignore**. Accepted workspaces appear with a people icon beside the avatar. Members can view and edit all lists and tasks. The owner manages invitations, workspace details, and deletion.
+
+The API sends invitation emails through an SMTP relay that supports STARTTLS. Set these environment variables on the API service, or in the root Compose environment for local development.
+
+| Variable | Value |
+| --- | --- |
+| `ALTITUDE_WEB_URL` | Browser URL recipients can reach, such as `https://altitude.example.com/`. Use the URL of the same Altitude server. |
+| `SMTP_ADDRESS` | Relay hostname and port, such as `smtp.example.com:587`. |
+| `SMTP_FROM` | Sender address authorized by the relay. |
+| `SMTP_USERNAME` and `SMTP_PASSWORD` | Relay credentials when it requires authentication. |
+
+If the relay rejects the email or is unavailable, the invite form reports the failure and allows a retry.
+
+To use the Brevo transactional API, set `BREVO_API_KEY` to a key restricted to transactional email and `BREVO_FROM` to a verified Brevo sender. Optionally set `BREVO_LOGO_URL` to a public HTTPS PNG for reset and invitation emails sent through the API. Set these variables on the API service or in your local Compose environment. Keep keys out of version control. Altitude uses the Brevo API when its key is present and uses SMTP when it is absent.
 
 ## Favorites and three task statuses
 

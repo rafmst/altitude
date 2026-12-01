@@ -12,11 +12,13 @@ export function WorkspaceSetup({
   onCreated,
   initial,
   onCancel,
+  onInvitations,
 }: {
   name: string;
   onCreated: (sound: boolean, id: number) => Promise<void>;
   initial?: WorkspaceInfo;
   onCancel?: () => void;
+  onInvitations?: () => void;
 }) {
   const identityFields = useRef<HTMLDivElement>(null);
   const [avatarSize, setAvatarSize] = useState(74);
@@ -171,6 +173,11 @@ export function WorkspaceSetup({
             />
             Play a little welcome sound
           </label>
+        )}
+        {onInvitations && (
+          <button type="button" className="auth-switch" disabled={busy} onClick={onInvitations}>
+            Workspace invitations
+          </button>
         )}
         {onCancel && (
           <button

@@ -34,8 +34,10 @@ func (q *request) authenticate() {
 	q.user = number(row["user_id"])
 }
 func (q *request) throttle() {
+	q.throttleBucket(digest(remoteIP(q.r)))
+}
+func (q *request) throttleBucket(bucket string) {
 	now := time.Now().Unix()
-	bucket := digest(remoteIP(q.r))
 	q.exec("DELETE FROM auth_attempts WHERE resets_at<?", now)
 	row := q.one(`INSERT INTO auth_attempts(bucket,attempts,resets_at) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET attempts=auth_attempts.attempts+1 WHERE auth_attempts.attempts<20 RETURNING attempts`, bucket, now+900)
 	if row == nil {
@@ -55,6 +57,14 @@ func (q *request) issue(user int64, family string) response {
 func (q *request) auth(path string) response {
 	if q.r.Method != "POST" {
 		fail(405, "Method not allowed.")
+	}
+	switch path {
+	case "auth/password-reset/request":
+		return q.requestPasswordReset()
+	case "auth/password-reset/verify":
+		return q.verifyPasswordReset()
+	case "auth/password-reset/complete":
+		return q.completePasswordReset()
 	}
 	if path == "auth/register" || path == "auth/login" {
 		q.throttle()
@@ -154,6 +164,7 @@ func (q *request) changePassword() response {
 		}
 		q.exec("UPDATE users SET password_hash=? WHERE id=?", hashPassword(password), q.user)
 		q.exec("DELETE FROM tokens WHERE user_id=? AND family<>?", q.user, family["family"])
+		q.exec("DELETE FROM password_resets WHERE user_id=?", q.user)
 		return response{nil, 204}
 	})
 }

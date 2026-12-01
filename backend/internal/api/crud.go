@@ -84,7 +84,6 @@ func (q *request) crud(path string) response {
 			}
 		}
 		if id == 0 {
-			values["user_id"] = q.user
 			values["workspace_id"] = q.workspace
 		}
 	} else {
@@ -119,7 +118,12 @@ func (q *request) crud(path string) response {
 			parentID = number(values["list_id"])
 			scope = "list_id"
 		}
-		if q.one("SELECT id FROM "+parentTable+" WHERE id=? FOR UPDATE", parentID) == nil {
+		if kind == "lists" {
+			workspace := q.lockWorkspace(parentID)
+			if id == 0 {
+				values["user_id"] = workspace["user_id"]
+			}
+		} else if q.one("SELECT id FROM "+parentTable+" WHERE id=? FOR UPDATE", parentID) == nil {
 			fail(404, "Not found.")
 		}
 		if id == 0 {
@@ -216,15 +220,17 @@ func (q *request) reorder(path string) response {
 		if kind == "tasks" {
 			parentTable = "lists"
 		}
-		if q.one("SELECT id FROM "+parentTable+" WHERE id=? FOR UPDATE", parent) == nil {
+		if kind == "lists" {
+			q.lockWorkspace(parent)
+		} else if q.one("SELECT id FROM "+parentTable+" WHERE id=? FOR UPDATE", parent) == nil {
 			fail(404, "Not found.")
 		}
 		var rows []object
 		if kind == "tasks" {
 			rows = q.rows("SELECT id FROM tasks WHERE list_id=? FOR UPDATE", parent)
 		} else {
-			query := "SELECT id FROM lists WHERE workspace_id=? AND user_id=?"
-			args := []any{parent, q.user}
+			query := "SELECT id FROM lists WHERE workspace_id=?"
+			args := []any{parent}
 			if favorite != nil {
 				query += " AND is_favorite=?"
 				args = append(args, favorite)

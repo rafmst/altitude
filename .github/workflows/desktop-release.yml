@@ -42,7 +42,7 @@ jobs:
             asset: Altitude-linux-x86_64.AppImage
           - platform: macos
             runner: macos-26
-            bundles: app
+            bundles: app,dmg
             target: universal-apple-darwin
             asset: Altitude-macos-universal.app.tar.gz
     runs-on: ${{ matrix.runner }}
@@ -82,6 +82,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           VITE_DESKTOP_UPDATES: 'true'
           APPLE_SIGNING_IDENTITY: '-'
+          TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
           BUNDLES: ${{ matrix.bundles }}
           BUILD_TARGET: ${{ matrix.target }}
         shell: bash
@@ -116,6 +117,12 @@ jobs:
           [[ ${#bundles[@]} == 1 ]]
           cp "${bundles[0]}" "release-assets/$ASSET"
           cp "${bundles[0]}.sig" "release-assets/$ASSET.sig"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            dmgs=(src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+            [[ ${#dmgs[@]} == 1 && -f "${dmgs[0]}" ]]
+            hdiutil verify "${dmgs[0]}"
+            cp "${dmgs[0]}" release-assets/Altitude-macos-universal.dmg
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-release-${{ matrix.platform }}
@@ -153,7 +160,7 @@ jobs:
           | Platform | Download |
           | --- | --- |
           | Linux (x86_64) | [AppImage](${release_url}/Altitude-linux-x86_64.AppImage) |
-          | macOS (Apple silicon and Intel) | [Universal app archive](${release_url}/Altitude-macos-universal.app.tar.gz) |
+          | macOS (Apple silicon and Intel) | [DMG installer](${release_url}/Altitude-macos-universal.dmg) · [Universal app archive](${release_url}/Altitude-macos-universal.app.tar.gz) |
 
           Existing desktop installations with automatic updates enabled can update in the app.
           EOF

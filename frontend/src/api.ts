@@ -181,3 +181,8 @@ export async function deleteWorkspace(id: number, confirmationName: string) {
   });
   return rememberWorkspace(data);
 }
+
+export async function leaveWorkspace(id: number, userId: number) {
+  const data = await request<Workspace>(`/workspaces/${id}/members/${userId}`, "DELETE");
+  return rememberWorkspace(data);
+}

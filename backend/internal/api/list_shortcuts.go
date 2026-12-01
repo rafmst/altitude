@@ -5,10 +5,10 @@ const shortcutListFields = `l.id, l.name, l.color, l.icon, l.workspace_id, w.nam
 func (q *request) listShortcuts() []object {
 	return q.rows(`SELECT `+shortcutListFields+`
 		FROM list_shortcuts s
-		JOIN lists l ON (l.id, l.user_id) = (s.list_id, s.user_id)
+		JOIN lists l ON l.id = s.list_id
 		JOIN workspaces w ON w.id = l.workspace_id
-		WHERE s.user_id = ?
-		ORDER BY s.position`, q.user)
+		WHERE s.user_id = ? AND `+workspaceAccess+`
+		ORDER BY s.position`, q.user, q.user, q.user)
 }
 
 func (q *request) shortcutChoices() response {
@@ -17,9 +17,9 @@ func (q *request) shortcutChoices() response {
 	return response{object{"lists": q.rows(`SELECT `+shortcutListFields+`, s.position AS shortcut_position
 		FROM lists l
 		JOIN workspaces w ON w.id = l.workspace_id
-		LEFT JOIN list_shortcuts s ON (s.list_id, s.user_id) = (l.id, l.user_id)
-		WHERE l.user_id = ?
-		ORDER BY w.id, l.position, l.id`, q.user)}, 200}
+		LEFT JOIN list_shortcuts s ON s.list_id=l.id AND s.user_id=?
+		WHERE `+workspaceAccess+`
+		ORDER BY w.id, l.position, l.id`, q.user, q.user, q.user)}, 200}
 }
 
 func (q *request) saveListShortcuts() response {
@@ -42,7 +42,8 @@ func (q *request) saveListShortcuts() response {
 		// Serialize replacements even when the account has no existing shortcuts.
 		q.one("SELECT id FROM users WHERE id=? FOR NO KEY UPDATE", q.user)
 		for _, id := range ids {
-			if q.one("SELECT id FROM lists WHERE id=? AND user_id=? FOR KEY SHARE", id, q.user) == nil {
+			if q.one(`SELECT l.id FROM lists l JOIN workspaces w ON w.id=l.workspace_id
+				WHERE l.id=? AND `+workspaceAccess+` FOR KEY SHARE OF l`, id, q.user, q.user) == nil {
 				fail(422, "A selected list is no longer available.")
 			}
 		}

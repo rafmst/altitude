@@ -51,9 +51,10 @@ trap 'exit 143' TERM
 trap 'exit 129' HUP
 cp -R "$BUNDLE_DIR/altitude-private/." "$package/"
 # Preserve the installed browser port and HTTP/HTTPS cookie policy, not template defaults.
-current_env=$(docker inspect --format '{{json .Config.Env}}' altitude-private_api_1)
-python3 - "$app_data/umbrel-app.yml" "$package/umbrel-app.yml" "$package/docker-compose.yml" "$current_env" <<'PY'
-import json, pathlib, re, sys
+cookie_secure=$(docker inspect --format '{{json .Config.Env}}' altitude-private_api_1 |
+    python3 -c 'import json,sys; print(next((item.partition("=")[2] for item in json.load(sys.stdin) if item.startswith("COOKIE_SECURE=")), ""))')
+python3 - "$app_data/umbrel-app.yml" "$package/umbrel-app.yml" "$package/docker-compose.yml" "$cookie_secure" <<'PY'
+import pathlib, re, sys
 old_path, new_path, compose_path = map(pathlib.Path, sys.argv[1:4])
 old, new = old_path.read_text(), new_path.read_text()
 for text in [old, new]:
@@ -67,8 +68,7 @@ if not port:
 new = re.sub(r'^port:.*$', 'port: ' + port[1], new, flags=re.MULTILINE)
 https = re.search(r'^requiresHttps:\s*(true|false)\s*$', old, re.MULTILINE)
 new = re.sub(r'^requiresHttps:.*$', 'requiresHttps: ' + (https[1] if https else 'false'), new, flags=re.MULTILINE)
-env = dict(value.split('=', 1) for value in json.loads(sys.argv[4]) if '=' in value)
-secure = env.get('COOKIE_SECURE')
+secure = sys.argv[4]
 if secure not in ('0', '1'):
     raise SystemExit('Cannot determine the installed cookie policy.')
 compose = compose_path.read_text()

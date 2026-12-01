@@ -61,6 +61,16 @@ sudo umbreld client apps.restart.mutate --appId altitude-private
 
 Verify the dashboard logo, HTTP launch, account/workspace creation, saved tasks, and persistence after restarting through Umbrel. The package uses `${APP_DATA_DIR}/data/postgres` and declares `storage.dataRoot: data`. A stable database password is derived from Umbrel's app seed; there are no committed credentials. The opt-in same-origin API mode compares the browser Origin with the preserved Host, supporting Umbrel hostnames, LAN IPs and Tailscale IPs without a wildcard CORS policy. Refresh cookies are HttpOnly and SameSite=Strict, with Secure disabled to support this private HTTP deployment. If you later require HTTPS exclusively, enable Secure cookies and `requiresHttps` together.
 
+## Configure invitation and password-reset email
+
+The native API reads an optional `mail.env` from the installed app’s persistent data directory, typically `/home/umbrel/umbrel/app-data/altitude-private/data/mail.env`. Keep this file on the server with mode `600`. The update bundle contains only the Compose reference to it. Native updates preserve the data directory and the file within it.
+
+For Brevo API delivery, set `BREVO_API_KEY` to a key restricted to transactional email and `BREVO_FROM` to a verified sender. Set `ALTITUDE_WEB_URL` to the full browser URL recipients can reach, including its scheme and any custom port. Set `BREVO_LOGO_URL` to a public HTTPS PNG if emails should include the logo. If Brevo restricts API requests by IP, authorize the Umbrel host’s outbound IP.
+
+For SMTP, set `SMTP_ADDRESS`, `SMTP_FROM`, and any required `SMTP_USERNAME` and `SMTP_PASSWORD`. Specify the server and its STARTTLS port in `SMTP_ADDRESS`. Altitude selects the Brevo API when `BREVO_API_KEY` is set.
+
+Run the native update after adding or changing the file so Umbrel recreates the API container with the new environment. A plain Docker restart retains a container’s existing environment. This setup requires Docker Compose 2.24 or newer for optional environment files.
+
 ## Updates and recovery
 
 The easiest update runs from the repository root on your development computer:

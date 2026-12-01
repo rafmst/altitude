@@ -18,3 +18,9 @@ deploy/umbrel/data/
 deploy/umbrel/backups/
 
 deploy/umbrel/native/registry-data/
+
+# Local Docker Compose credentials
+/.env
+
+# Local Docker Compose override
+/compose.override.yaml

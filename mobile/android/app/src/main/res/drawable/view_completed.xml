@@ -1,12 +1,11 @@
+<!-- Gravity UI Icons 2.23.1 (MIT) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="16dp"
-    android:height="16dp"
+    android:width="24dp"
+    android:height="24dp"
     android:viewportWidth="16"
     android:viewportHeight="16">
     <path
-        android:strokeColor="#FF000000"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M14,8a6,6 0,1 1,-12 0a6,6 0,1 1,12 0 M5.5,8l1.7,1.7 3.3,-3.5" />
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M13.5 8a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0M15 8A7 7 0 1 1 1 8a7 7 0 0 1 14 0m-3.9-1.55a.75.75 0 1 0-1.2-.9L7.419 8.858 6.03 7.47a.75.75 0 0 0-1.06 1.06l2 2a.75.75 0 0 0 1.13-.08z" />
 </vector>

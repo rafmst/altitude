@@ -2634,3 +2634,232 @@ main {
   font-size: 11px;
   white-space: nowrap;
 }
+
+.workspace-shared-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.workspace-inbox-page {
+  width: 100%;
+  margin: 0;
+  min-height: 100dvh;
+  padding: clamp(28px, 10vh, 104px) 24px 48px;
+  background:
+    radial-gradient(ellipse 800px 370px at 50% 0, color-mix(in srgb, #9271df 10%, transparent), transparent),
+    var(--surface-muted);
+}
+
+.workspace-inbox {
+  width: min(100%, 640px);
+  margin-inline: auto;
+}
+
+.workspace-inbox-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.workspace-inbox-back-arrow {
+  transform: rotate(180deg);
+}
+
+.workspace-inbox-header {
+  margin: clamp(24px, 5vh, 48px) 0 26px;
+}
+
+.workspace-inbox-header h1 {
+  margin: 0;
+  font-size: clamp(27px, 5vw, 38px);
+  line-height: 1.1;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+
+.workspace-inbox-header h1:focus {
+  outline: none;
+}
+
+.workspace-inbox-header p,
+.workspace-inbox-identity p {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.workspace-inbox-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-inbox-item,
+.workspace-inbox-state,
+.workspace-inbox-error {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.workspace-inbox-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  box-shadow: 0 3px 12px #21133807;
+}
+
+.workspace-inbox-identity {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+
+.workspace-inbox-identity .workspace-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  font-size: 21px;
+}
+
+.workspace-inbox-identity h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.workspace-inbox-identity .workspace-inbox-inviter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.workspace-inbox-inviter .user-avatar {
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+}
+
+.workspace-invitation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.workspace-inbox-item .button {
+  min-height: 40px;
+}
+
+.workspace-inbox-item .workspace-inbox-accept {
+  padding-inline: 14px;
+  font-weight: 600;
+}
+
+.workspace-inbox-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-secondary);
+}
+
+.workspace-inbox-state .ui-icon {
+  color: color-mix(in srgb, #9271df 65%, var(--text));
+}
+
+.workspace-inbox-error {
+  margin-top: 12px;
+}
+
+.workspace-inbox-error p {
+  margin: 0;
+}
+
+.workspace-inbox-error .button {
+  margin-top: 12px;
+}
+
+.workspace-invitation-recipient {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workspace-invitation-recipient p {
+  margin: 4px 0 0;
+}
+
+.workspace-invitation-status-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .workspace-inbox-page {
+    padding-inline: 16px;
+  }
+
+  .workspace-inbox-item {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 16px;
+  }
+
+  .workspace-invitation-actions {
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+}
+
+.workspace-members-card {
+  margin-top: 20px;
+}
+
+.workspace-members-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-member-identity {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.workspace-member-identity .user-avatar {
+  width: 32px;
+  height: 32px;
+}
+
+.workspace-member-self {
+  color: var(--text-secondary);
+}
+
+.workspace-member-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.workspace-members-card .workspace-leave-note {
+  margin-top: 16px;
+}

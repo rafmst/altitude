@@ -29,6 +29,14 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "macOS": {
+      "dmg": {
+        "background": "dmg/mountain.jpg",
+        "windowSize": { "width": 768, "height": 512 },
+        "appPosition": { "x": 142, "y": 373 },
+        "applicationFolderPosition": { "x": 613, "y": 162 }
+      }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

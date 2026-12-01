@@ -41,6 +41,8 @@ data class NamedItem(
     val viewMode: ListViewMode = ListViewMode.LIST,
     val taskSort: ListTaskSort = ListTaskSort.CUSTOM,
     val sortDescending: Boolean = false,
+    val isOwner: Boolean = true,
+    val isShared: Boolean = false,
 )
 data class ShortcutList(val list: NamedItem, val workspaceId: Int, val workspaceName: String)
 data class Task(val id: Int, val listId: Int, val title: String, val description: String, val status: String, val priority: String, val dueDate: String, val parentId: Int? = null, val position: Int = id)
@@ -57,8 +59,48 @@ private fun JSONObject.namedItem() = NamedItem(
     viewMode = ListViewMode.entries.firstOrNull { it.serverValue == optString("view_mode") } ?: ListViewMode.LIST,
     taskSort = ListTaskSort.entries.firstOrNull { it.serverValue == optString("task_sort") } ?: ListTaskSort.CUSTOM,
     sortDescending = optBoolean("sort_descending"),
+    isOwner = optBoolean("is_owner", true),
+    isShared = optBoolean("is_shared"),
 )
 private fun JSONObject.shortcutList() = ShortcutList(namedItem(), getInt("workspace_id"), getString("workspace_name"))
+
+internal data class WorkspaceMember(val id: Int, val name: String, val avatar: String?)
+
+private fun JSONArray.workspaceMembers() = objects().map {
+    WorkspaceMember(it.getInt("id"), it.getString("name"), if (it.isNull("avatar")) null else it.getString("avatar"))
+}
+
+data class IncomingInvitation(
+    val id: Int,
+    val workspaceId: Int,
+    val workspaceName: String,
+    val workspaceColor: String,
+    val inviterName: String,
+    val inviterAvatar: String?,
+)
+
+enum class InvitationStatus(val label: String, val serverValue: String) {
+    PENDING("Pending", "pending"),
+    ACCEPTED("Accepted", "accepted"),
+    INACTIVE("Inactive", "inactive"),
+}
+
+data class SentInvitation(val id: Int, val email: String, val status: InvitationStatus)
+
+private fun JSONObject.incomingInvitation() = IncomingInvitation(
+    id = getInt("id"),
+    workspaceId = getInt("workspace_id"),
+    workspaceName = getString("workspace_name"),
+    workspaceColor = optString("workspace_color", "#9271df"),
+    inviterName = getString("inviter_name"),
+    inviterAvatar = if (isNull("inviter_avatar")) null else getString("inviter_avatar"),
+)
+
+private fun JSONObject.sentInvitation() = SentInvitation(
+    getInt("id"),
+    getString("email"),
+    InvitationStatus.entries.first { it.serverValue == getString("status") },
+)
 
 private fun JSONObject.task() = Task(
     id = getInt("id"),
@@ -71,6 +113,8 @@ private fun JSONObject.task() = Task(
     parentId = if (isNull("parent_id")) null else getInt("parent_id"),
     position = optInt("position", getInt("id")),
 )
+
+enum class PasswordResetStep { EMAIL, CODE, PASSWORD }
 
 class WorkspaceViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("server", 0)
@@ -104,7 +148,12 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         serverUrl = normalized
         editingServer = false
     }
+    var passwordResetStep by mutableStateOf<PasswordResetStep?>(null); private set
+    var passwordResetEmail by mutableStateOf(""); private set
+    var passwordResetComplete by mutableStateOf(false); private set
+    private var passwordResetToken: String? = null
     var userName by mutableStateOf(""); private set
+    var userId by mutableStateOf<Int?>(null); private set
     var userEmail by mutableStateOf(""); private set
     var userAvatar by mutableStateOf<String?>(null); private set
     var signedIn by mutableStateOf(false); private set
@@ -115,6 +164,9 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     var completingTaskId by mutableStateOf<Int?>(null); private set
     var error by mutableStateOf<String?>(null); private set
     var workspaces by mutableStateOf(emptyList<NamedItem>()); private set
+    var incomingInvitations by mutableStateOf(emptyList<IncomingInvitation>()); private set
+    var sentInvitations by mutableStateOf<List<SentInvitation>?>(null); private set
+    private var sharingWorkspaceId: Int? = null
     var lists by mutableStateOf(emptyList<NamedItem>()); private set
     var listShortcuts by mutableStateOf(emptyList<ShortcutList>()); private set
     var shortcutChoices by mutableStateOf<List<ShortcutList>?>(null); private set
@@ -151,6 +203,48 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         signedIn = true
         load()
     }
+    fun beginPasswordReset() {
+        if (busy) return
+        clearPasswordReset()
+        dismissError()
+        passwordResetStep = PasswordResetStep.EMAIL
+    }
+
+    fun cancelPasswordReset() {
+        if (busy) return
+        clearPasswordReset()
+        dismissError()
+    }
+
+    fun requestPasswordReset(email: String) = run {
+        val address = email.trim()
+        api.request("/auth/password-reset/request", "POST", JSONObject().put("email", address))
+        passwordResetEmail = address
+        passwordResetStep = PasswordResetStep.CODE
+    }
+
+    fun verifyPasswordReset(code: String) = run {
+        val response = api.request("/auth/password-reset/verify", "POST",
+            JSONObject().put("email", passwordResetEmail).put("code", code))
+        passwordResetToken = response.getString("reset_token")
+        passwordResetStep = PasswordResetStep.PASSWORD
+    }
+
+    fun completePasswordReset(password: String, confirmation: String) = run {
+        val token = checkNotNull(passwordResetToken) { "Request a new reset code and try again." }
+        api.request("/auth/password-reset/complete", "POST", JSONObject()
+            .put("reset_token", token).put("password", password).put("confirm_password", confirmation))
+        clearPasswordReset()
+        passwordResetComplete = true
+    }
+
+    private fun clearPasswordReset() {
+        passwordResetStep = null
+        passwordResetEmail = ""
+        passwordResetToken = null
+        passwordResetComplete = false
+    }
+
     fun logout() = run { try { api.logout() } finally { reset() } }
 
     fun saveProfile(name: String, avatar: String?, done: () -> Unit) = run {
@@ -182,9 +276,12 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         done()
     }
     private fun reset() {
+        clearPasswordReset()
+        userId = null
         userAvatar = null; userEmail = ""; userName = ""; signedIn = false; workspaceId = null; listId = null
         workspaces = emptyList(); lists = emptyList(); tasks = emptyList()
         listShortcuts = emptyList(); shortcutChoices = null
+        incomingInvitations = emptyList(); sentInvitations = null; sharingWorkspaceId = null
         api.clearSession()
     }
     private fun scope(path: String) = path + (workspaceId?.let { "?workspace_id=$it" } ?: "")
@@ -193,6 +290,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun applyProfile(user: JSONObject?) {
+        userId = user?.getInt("id")
         userName = user?.optString("name").orEmpty()
         userEmail = user?.optString("email").orEmpty()
         userAvatar = user?.takeUnless { it.isNull("avatar") }?.optString("avatar")?.takeIf { it.isNotBlank() }
@@ -202,6 +300,11 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         applyProfile(data.optJSONObject("user"))
         workspaceId = data.optJSONObject("workspace")?.getInt("id")
         workspaces = data.getJSONArray("workspaces").objects().map { it.namedItem() }
+        incomingInvitations = data.optJSONArray("invitations")?.objects().orEmpty().map { it.incomingInvitation() }
+        if (sharingWorkspaceId != workspaceId) {
+            sharingWorkspaceId = null
+            sentInvitations = null
+        }
         listShortcuts = data.optJSONArray("list_shortcuts")?.objects().orEmpty().map { it.shortcutList() }
         lists = data.getJSONArray("lists").objects().map { it.namedItem() }
         if (lists.none { it.id == listId }) listId = lists.firstOrNull()?.id
@@ -212,7 +315,65 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         try { load() } finally { refreshing = false }
     }
     fun selectWorkspace(id: Int) = run { load(id) }
+
+    internal fun loadWorkspaceMembers(id: Int, done: (List<WorkspaceMember>) -> Unit) = run(showProgress = false) {
+        val members = api.requestArray("/workspaces/$id/members").workspaceMembers()
+        workspaces = workspaces.map { if (it.id == id) it.copy(isShared = members.size > 1) else it }
+        done(members)
+    }
+
+    internal fun removeWorkspaceMember(id: Int, memberId: Int, done: (List<WorkspaceMember>) -> Unit) = run(showProgress = false) {
+        val members = api.requestArray("/workspaces/$id/members/$memberId", "DELETE").workspaceMembers()
+        workspaces = workspaces.map { if (it.id == id) it.copy(isShared = members.size > 1) else it }
+        if (sharingWorkspaceId == id) sentInvitations = null
+        done(members)
+    }
+
+    internal fun leaveWorkspace(id: Int, done: () -> Unit) = run(showProgress = false) {
+        val memberId = checkNotNull(userId) { "Reload the workspace and try again." }
+        applyWorkspace(api.request("/workspaces/$id/members/$memberId", "DELETE"))
+        shortcutChoices = null
+        done()
+    }
     fun selectList(id: Int) { listId = id }
+
+    fun loadIncomingInvitations() = run(showProgress = false) {
+        incomingInvitations = api.requestArray("/workspace-invitations").objects().map { it.incomingInvitation() }
+    }
+
+    fun respondToInvitation(invitation: IncomingInvitation, accept: Boolean, done: () -> Unit) = run(showProgress = false) {
+        val result = api.request("/workspace-invitations/${invitation.id}", "PATCH",
+            JSONObject().put("status", if (accept) "accepted" else "ignored"))
+        if (accept) load(result.getInt("workspace_id"))
+        else incomingInvitations = incomingInvitations.filterNot { it.id == invitation.id }
+        done()
+    }
+
+    fun loadSentInvitations(id: Int) = run(showProgress = false) {
+        if (sharingWorkspaceId != id) sentInvitations = null
+        sharingWorkspaceId = id
+        val rows = api.requestArray("/workspaces/$id/invitations").objects().map { it.sentInvitation() }
+        sentInvitations = rows
+        if (rows.any { it.status == InvitationStatus.ACCEPTED }) {
+            workspaces = workspaces.map { if (it.id == id) it.copy(isShared = true) else it }
+        }
+    }
+
+    fun inviteToWorkspace(id: Int, email: String, done: () -> Unit) = run(showProgress = false) {
+        check(sharingWorkspaceId == id) { "Reload invitations and try again." }
+        val invitation = api.request("/workspaces/$id/invitations", "POST", JSONObject().put("email", email.trim())).sentInvitation()
+        sentInvitations = sentInvitations.orEmpty() + invitation
+        done()
+    }
+
+    fun resendInvitation(id: Int, invitation: SentInvitation, done: () -> Unit) = run(showProgress = false) {
+        check(sharingWorkspaceId == id) { "Reload invitations and try again." }
+        api.request("/workspace-invitations/${invitation.id}/resend", "POST")
+        sentInvitations = sentInvitations?.map {
+            if (it.id == invitation.id) it.copy(status = InvitationStatus.PENDING) else it
+        }
+        done()
+    }
 
     fun openShortcut(shortcut: ShortcutList, done: () -> Unit) = run(showProgress = shortcut.workspaceId != workspaceId) {
         if (shortcut.workspaceId != workspaceId) load(shortcut.workspaceId)

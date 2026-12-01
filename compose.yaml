@@ -19,6 +19,14 @@ services:
     environment:
       DATABASE_URL: postgres://altitude:${DB_PASSWORD:-altitude_local_only}@db:5432/altitude?sslmode=disable
       COOKIE_SECURE: '0'
+      ALTITUDE_WEB_URL: ${ALTITUDE_WEB_URL:-http://localhost:5173}
+      SMTP_ADDRESS: ${SMTP_ADDRESS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      BREVO_FROM: ${BREVO_FROM:-}
+      BREVO_LOGO_URL: ${BREVO_LOGO_URL:-}
       ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://tauri.localhost,tauri://localhost
     depends_on:
       db:

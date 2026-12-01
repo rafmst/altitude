@@ -3,13 +3,15 @@ import {
   Palette,
   Keyboard,
   Person,
+  Persons,
+  Envelope,
   Lock,
   LayoutCells,
   LayoutList,
   ChartColumn,
   Info,
 } from "../components/atoms/AppIcons";
-export function settingsMenus(workspaceName?: string) {
+export function settingsMenus(workspaceName?: string, canShare = true) {
   return [
     { id: "general", label: "General", group: "Application", icon: Gear },
     {
@@ -52,6 +54,22 @@ export function settingsMenus(workspaceName?: string) {
             group: "Workspace",
             icon: ChartColumn,
           },
+          {
+            id: "workspace-members",
+            label: "Members",
+            group: "Workspace",
+            icon: Persons,
+          },
+          ...(canShare
+            ? [
+                {
+                  id: "workspace-sharing",
+                  label: "Sharing",
+                  group: "Workspace",
+                  icon: Envelope,
+                },
+              ]
+            : []),
         ]
       : []),
   ];
