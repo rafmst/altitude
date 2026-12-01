@@ -108,6 +108,8 @@ private fun JSONObject.task() = Task(
     position = optInt("position", getInt("id")),
 )
 
+enum class PasswordResetStep { EMAIL, CODE, PASSWORD }
+
 class WorkspaceViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("server", 0)
     private val appPreferences = application.getSharedPreferences("app_settings", 0)
@@ -140,6 +142,10 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         serverUrl = normalized
         editingServer = false
     }
+    var passwordResetStep by mutableStateOf<PasswordResetStep?>(null); private set
+    var passwordResetEmail by mutableStateOf(""); private set
+    var passwordResetComplete by mutableStateOf(false); private set
+    private var passwordResetToken: String? = null
     var userName by mutableStateOf(""); private set
     var userEmail by mutableStateOf(""); private set
     var userAvatar by mutableStateOf<String?>(null); private set
@@ -190,6 +196,48 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         signedIn = true
         load()
     }
+    fun beginPasswordReset() {
+        if (busy) return
+        clearPasswordReset()
+        dismissError()
+        passwordResetStep = PasswordResetStep.EMAIL
+    }
+
+    fun cancelPasswordReset() {
+        if (busy) return
+        clearPasswordReset()
+        dismissError()
+    }
+
+    fun requestPasswordReset(email: String) = run {
+        val address = email.trim()
+        api.request("/auth/password-reset/request", "POST", JSONObject().put("email", address))
+        passwordResetEmail = address
+        passwordResetStep = PasswordResetStep.CODE
+    }
+
+    fun verifyPasswordReset(code: String) = run {
+        val response = api.request("/auth/password-reset/verify", "POST",
+            JSONObject().put("email", passwordResetEmail).put("code", code))
+        passwordResetToken = response.getString("reset_token")
+        passwordResetStep = PasswordResetStep.PASSWORD
+    }
+
+    fun completePasswordReset(password: String, confirmation: String) = run {
+        val token = checkNotNull(passwordResetToken) { "Request a new reset code and try again." }
+        api.request("/auth/password-reset/complete", "POST", JSONObject()
+            .put("reset_token", token).put("password", password).put("confirm_password", confirmation))
+        clearPasswordReset()
+        passwordResetComplete = true
+    }
+
+    private fun clearPasswordReset() {
+        passwordResetStep = null
+        passwordResetEmail = ""
+        passwordResetToken = null
+        passwordResetComplete = false
+    }
+
     fun logout() = run { try { api.logout() } finally { reset() } }
 
     fun saveProfile(name: String, avatar: String?, done: () -> Unit) = run {
@@ -221,6 +269,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         done()
     }
     private fun reset() {
+        clearPasswordReset()
         userAvatar = null; userEmail = ""; userName = ""; signedIn = false; workspaceId = null; listId = null
         workspaces = emptyList(); lists = emptyList(); tasks = emptyList()
         listShortcuts = emptyList(); shortcutChoices = null

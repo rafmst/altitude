@@ -161,7 +161,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                     )
                 }
             } else if (listsOpen) {
-                Surface(color = Sidebar, contentColor = Ink) {
+                Surface(color = AppSurface, contentColor = Ink) {
                     ListsPage(model, favorites, Modifier.padding(contentPadding),
                         select = { id -> model.selectList(id); listsOpen = false },
                         name = { model.dismissError(); naming = it },
@@ -350,7 +350,7 @@ private fun ListsPage(model: WorkspaceViewModel, favorites: List<NamedItem>, mod
     select: (Int) -> Unit, name: (String) -> Unit,
     openInvitations: () -> Unit, shareWorkspace: () -> Unit) {
     val workspace = model.workspaces.firstOrNull { it.id == model.workspaceId }
-    Column(modifier.fillMaxSize().background(Sidebar)) {
+    Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             UserAvatar(model.userName, model.userEmail, model.userAvatar)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {

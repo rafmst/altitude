@@ -78,7 +78,7 @@ For later alpha versions, increase the version code:
 
 ## Included
 
-- Sign in and account registration against the existing API.
+- Sign in, account registration, and password reset by email code against the existing API.
 - Desktop-inspired white surfaces, gray navigation drawer, compact task rows, and list color accents.
 - Workspace selection and creation, list selection and creation, with favorites grouped in the drawer.
 - Workspace owners can invite existing accounts by email and resend pending or inactive invitations. Open the workspace switcher for the **Workspace invitations** inbox and **Share workspace**. Accepted workspaces are marked with a people icon.
