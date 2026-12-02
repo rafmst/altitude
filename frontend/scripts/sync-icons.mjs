@@ -105,7 +105,7 @@ if (await exists(androidResources)) {
 console.log("Synced Altitude desktop and mobile app icons.");
 
 // The standalone Compose client uses the same launcher exports as Tauri Android.
-const composeResources = path.join(root, "../mobile/android/app/src/main/res");
+const composeResources = path.join(root, "../app-android/app/src/main/res");
 if (await exists(composeResources)) {
   await cp(path.join(icons, "android"), composeResources, { recursive: true });
   await mkdir(path.join(composeResources, "drawable-nodpi"), {
