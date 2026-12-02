@@ -1,3 +1,4 @@
+import { TaskImportDialog } from "./components/organisms/TaskImportDialog";
 import {
   compareTasks,
   groupSubtasks,
@@ -5,6 +6,7 @@ import {
   paginateCompletedTasks,
   completedTaskBatchSize,
 } from "./lib/taskOrder";
+import { encodeTaskCsv } from "./lib/taskCsv";
 import { parseDate } from "./lib/calendar";
 import { useDragOrder } from "./hooks/useDragOrder";
 import { listTaskPrefixes, taskReference } from "./lib/taskReferences";
@@ -98,6 +100,10 @@ export default function App() {
   >("loading");
   const [collapsedTaskIds, setCollapsedTaskIds] = useState<number[]>([]);
   const [listId, setListId] = useState(0);
+  const [taskImport, setTaskImport] = useState<{
+    workspaceId: number;
+    listId: number;
+  } | null>(null);
   const [headerScrolled, setHeaderScrolled] = useState(
     () => window.scrollY > 0,
   );
@@ -278,6 +284,7 @@ export default function App() {
       setDraftTask(null);
       setModal(null);
       setWorkspaceEditor(null);
+      setTaskImport(null);
       setMode("auth");
     };
     window.addEventListener("altitude:session-expired", expired);
@@ -402,6 +409,7 @@ export default function App() {
   const taskShortcutsEnabled =
     mode === "account" &&
     !modal &&
+    !taskImport &&
     !task &&
     !taskToDelete &&
     !bulkDelete &&
@@ -802,31 +810,24 @@ export default function App() {
         : current,
     );
   }
+  function openTaskImport(targetListId: number) {
+    if (data.workspace)
+      setTaskImport({ workspaceId: data.workspace.id, listId: targetListId });
+  }
   function exportTasks(target: TaskList | undefined = list) {
     if (!target) return;
-    const cell = (value: unknown) => {
-      let text = String(value ?? "");
-      if (/^[=+@\-\t\r]/.test(text)) text = "'" + text;
-      return '"' + text.replaceAll('"', '""') + '"';
-    };
-    const rows = [
-      ["ID", "Title", "Description", "Status", "Priority", "Due date"],
-      ...data.tasks
-        .filter((t) => t.list_id === target.id)
-        .map((t) => [
-          taskReference(t, listPrefixes),
-          t.title,
-          t.description,
-          t.status,
-          t.priority,
-          t.due_date,
-        ]),
-    ];
+    const rows = data.tasks
+      .filter((t) => t.list_id === target.id)
+      .map((t) => [
+        taskReference(t, listPrefixes),
+        t.title,
+        t.description,
+        t.status,
+        t.priority,
+        t.due_date,
+      ]);
     const url = URL.createObjectURL(
-      new Blob(
-        ["\uFEFF" + rows.map((row) => row.map(cell).join(",")).join("\r\n")],
-        { type: "text/csv;charset=utf-8" },
-      ),
+      new Blob([encodeTaskCsv(rows)], { type: "text/csv;charset=utf-8" }),
     );
     const link = document.createElement("a");
     link.href = url;
@@ -870,6 +871,11 @@ export default function App() {
           navigate(target.id);
           newTask(target.id);
         },
+      },
+      {
+        id: "import",
+        label: "Import tasks from CSV",
+        onSelect: () => openTaskImport(target.id),
       },
       {
         id: "export",
@@ -1277,6 +1283,11 @@ export default function App() {
                   : "Workspace invitations",
                 icon: <Envelope size={16} />,
                 onSelect: () => setShowInvitations(true),
+              },
+              {
+                id: "import-tasks",
+                label: "Import tasks from CSV",
+                onSelect: () => openTaskImport(listId),
               },
               {
                 id: "new-workspace",
@@ -2010,6 +2021,43 @@ export default function App() {
           onClick={() => setSidebar(false)}
         />
       )}
+      {mode === "account" &&
+        taskImport &&
+        data.workspace?.id === taskImport.workspaceId && (
+          <TaskImportDialog
+            lists={data.lists}
+            initialListId={taskImport.listId}
+            createList={async (name) => {
+              const created = await api.request<TaskList>(
+                `/lists?workspace_id=${taskImport.workspaceId}`,
+                "POST",
+                { name },
+              );
+              setData((current) =>
+                current.workspace?.id === taskImport.workspaceId
+                  ? { ...current, lists: [...current.lists, created] }
+                  : current,
+              );
+              return created;
+            }}
+            createTask={async (id, fields) => {
+              const created = await api.request<Task>(
+                `/tasks?workspace_id=${taskImport.workspaceId}`,
+                "POST",
+                { ...fields, list_id: id },
+              );
+              setData((current) =>
+                current.workspace?.id === taskImport.workspaceId
+                  ? { ...current, tasks: [...current.tasks, created] }
+                  : current,
+              );
+            }}
+            onClose={(id) => {
+              setTaskImport(null);
+              if (id !== undefined) navigate(id);
+            }}
+          />
+        )}
       {bulkDelete && (
         <ConfirmationModal
           title={
