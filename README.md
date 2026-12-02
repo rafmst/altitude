@@ -15,7 +15,7 @@ Altitude is a small, personal task manager inspired by Height's calm, compact in
 - List and board views, search, status filters.
 - Personal accounts, short-lived access tokens, rotating refresh tokens, logout.
 - Responsive web interface and a Tauri 2 Rust shell using the same React UI.
-- Separate native Android client in `mobile/android/`, built with Kotlin and Jetpack Compose (initial feature set).
+- Separate native Android client in `app-android/`, built with Kotlin and Jetpack Compose (initial feature set).
 - Required sign-in or account creation before accessing the workspace; no demo mode or sample data.
 
 No team features, chat, billing, attachments, notifications, offline synchronization, or automatic account recovery are included.
@@ -162,9 +162,9 @@ The Desktop release workflow checks the tag against the app version, builds sign
 
 ## Native Android
 
-With a USB-debugging-enabled Android phone connected, run `./mobile/android/run-android` from the repository root to build, install, and open the app. Use the hosted Altitude server saved on the phone or enter its URL on first launch. The command requires JDK 17 and the Android SDK. Add `--mirror` to mirror the phone after launch if `scrcpy` is installed.
+With a USB-debugging-enabled Android phone connected, run `./app-android/run-android` from the repository root to build, install, and open the app. Use the hosted Altitude server saved on the phone or enter its URL on first launch. The command requires JDK 17 and the Android SDK. Add `--mirror` to mirror the phone after launch if `scrcpy` is installed.
 
-The standalone Kotlin + Jetpack Compose app lives in [`mobile/android/`](mobile/android/README.md), under `mobile/`, which will also hold the future iOS app. Open that folder in Android Studio. It connects directly to the Go API and includes authentication, workspaces, lists, and basic task management. See its README for setup, API configuration, and current limitations.
+The standalone Kotlin + Jetpack Compose app lives in [`app-android/`](app-android/README.md). Open that folder in Android Studio. It connects directly to the Go API and includes authentication, workspaces, lists, and basic task management. See its README for setup, API configuration, and current limitations.
 
 ## Desktop with Tauri
 

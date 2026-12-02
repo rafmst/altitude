@@ -45,7 +45,7 @@ function bumpVersion() {
     "frontend/src-tauri/tauri.conf.json",
     "frontend/src-tauri/Cargo.toml",
     "frontend/src-tauri/Cargo.lock",
-    "mobile/android/gradle.properties",
+    "app-android/gradle.properties",
     "deploy/umbrel/native/altitude-private/umbrel-app.yml",
   ];
   const originals = files.map((file) =>

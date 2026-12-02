@@ -4,7 +4,7 @@ A standalone native Android client built with Kotlin and Jetpack Compose. It con
 
 ## Run
 
-From this `mobile/android` directory, connect your USB-debugging-enabled phone and run:
+From this `app-android` directory, connect your USB-debugging-enabled phone and run:
 
 ```sh
 ./run-android
