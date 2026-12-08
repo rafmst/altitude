@@ -132,7 +132,19 @@ func (q *request) crud(path string) response {
 				values["favorite_position"] = q.one("SELECT COALESCE(MAX(favorite_position),0)+1 AS value FROM lists WHERE workspace_id=?", q.workspace)["value"]
 			}
 		}
+		var previousStatus any
 		if kind == "tasks" {
+			if id > 0 {
+				locked := q.one(`SELECT t.status FROM tasks t JOIN lists l ON l.id=t.list_id
+					WHERE t.id=? AND l.workspace_id=? FOR UPDATE OF t`, id, q.workspace)
+				if locked == nil {
+					fail(404, "Not found.")
+				}
+				previousStatus = locked["status"]
+				if _, changesStatus := q.body["status"]; !changesStatus {
+					delete(values, "status")
+				}
+			}
 			parent := v["parent_id"]
 			if parent != nil {
 				parentID := integer(v, "parent_id")
@@ -166,7 +178,11 @@ func (q *request) crud(path string) response {
 			status = 201
 			id = number(q.one("INSERT INTO "+kind+" ("+strings.Join(columns, ",")+") VALUES ("+strings.Join(marks, ",")+") RETURNING id", args...)["id"])
 		}
-		return response{q.owned(kind, id), status}
+		result := q.owned(kind, id)
+		if kind == "tasks" && previousStatus != nil && previousStatus != "Done" && result["status"] == "Done" {
+			q.notifyTaskCompleted(result)
+		}
+		return response{result, status}
 	})
 }
 func (q *request) reorder(path string) response {
@@ -227,7 +243,7 @@ func (q *request) reorder(path string) response {
 		}
 		var rows []object
 		if kind == "tasks" {
-			rows = q.rows("SELECT id FROM tasks WHERE list_id=? FOR UPDATE", parent)
+			rows = q.rows("SELECT id,status FROM tasks WHERE list_id=? FOR UPDATE", parent)
 		} else {
 			query := "SELECT id FROM lists WHERE workspace_id=?"
 			args := []any{parent}
@@ -240,7 +256,11 @@ func (q *request) reorder(path string) response {
 		if len(rows) != len(ids) {
 			fail(409, "The items changed. Refresh and try again.")
 		}
+		var previousStatus any
 		for _, row := range rows {
+			if number(row["id"]) == moved {
+				previousStatus = row["status"]
+			}
 			if !seen[number(row["id"])] {
 				fail(409, "The items changed. Refresh and try again.")
 			}
@@ -250,6 +270,9 @@ func (q *request) reorder(path string) response {
 		}
 		if status != nil {
 			q.exec("UPDATE tasks SET status=? WHERE id=?", status, moved)
+			if status == "Done" && previousStatus != "Done" {
+				q.notifyTaskCompleted(q.owned("tasks", moved))
+			}
 		}
 		if kind == "tasks" {
 			q.exec("UPDATE lists SET task_sort='custom',sort_descending=FALSE WHERE id=?", parent)

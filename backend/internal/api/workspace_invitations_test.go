@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
 
 func TestSharedWorkspaceInvitations(t *testing.T) {
+	t.Setenv("FCM_CREDENTIALS_FILE", "mock-fcm-credentials")
 	store, handler := testAPI(t)
 	owner, _ := register(t, handler, "owner@example.com")
 	member, _ := register(t, handler, "member@example.com")
@@ -27,6 +30,20 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 		t.Helper()
 		return expect(t, call(handler, method, path, token, "", body), status)
 	}
+
+	readNotifications := func(token string, count int) []object {
+		t.Helper()
+		result := call(handler, "GET", "notifications", token, "", nil)
+		var notifications []object
+		if result.Code != 200 || json.Unmarshal(result.Body.Bytes(), &notifications) != nil || len(notifications) != count {
+			t.Fatalf("expected %d notifications, got %d: %s", count, result.Code, result.Body.String())
+		}
+		return notifications
+	}
+
+	const pushRegistrationID = "54b85f95-73d1-4adb-a803-a8ae3c2225e6"
+	send("POST", "android-push", member, object{"registration_id": pushRegistrationID, "token": "fake-test-device"}, 204)
+	send("DELETE", "android-push", outsider, object{"registration_id": pushRegistrationID}, 204)
 
 	const avatar = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+gH1sAAAAASUVORK5CYII="
 	send("PATCH", "account", owner, object{"avatar": avatar}, 200)
@@ -47,6 +64,9 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	list := send("POST", "lists"+scope, owner, object{"name": "Plans"}, 201)
 	task := send("POST", "tasks"+scope, owner, object{"list_id": list["id"], "title": "Plan together"}, 201)
 	taskRoute := fmt.Sprintf("tasks/%.0f", task["id"])
+	send("PATCH", taskRoute+scope, owner, object{"status": "Done"}, 200)
+	send("PATCH", taskRoute+scope, owner, object{"status": "Backlog"}, 200)
+	readNotifications(owner, 0)
 
 	send("POST", route+"/invitations", outsider, object{"email": "member@example.com"}, 404)
 	deliveryErr = errors.New("relay unavailable")
@@ -55,6 +75,7 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	if len(snapshot["invitations"].([]any)) != 0 {
 		t.Fatal("failed delivery left an invitation")
 	}
+	readNotifications(member, 0)
 
 	deliveryErr = nil
 	invitation := send("POST", route+"/invitations", owner, object{"email": " Member@Example.com "}, 201)
@@ -78,6 +99,45 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	if deliveries != 4 {
 		t.Fatalf("expected exactly one successful resend after the failed delivery, got %d calls", deliveries)
 	}
+	inviteNotification := readNotifications(member, 1)[0]
+	if inviteNotification["kind"] != "workspace_invited" || inviteNotification["invitation_pending"] != true || inviteNotification["read_at"] != nil {
+		t.Fatalf("invalid invitation notification: %v", inviteNotification)
+	}
+	notificationRoute := fmt.Sprintf("notifications/%.0f", inviteNotification["id"])
+	send("PATCH", notificationRoute, outsider, nil, 404)
+	send("GET", notificationRoute, outsider, nil, 404)
+	send("GET", notificationRoute, member, nil, 200)
+	var queued int
+	if err := store.DB.Get(&queued, "SELECT count(*) FROM android_push_queue WHERE registration_id=$1", pushRegistrationID); err != nil || queued != 1 {
+		t.Fatalf("expected a single queued push after invite and resend, got %d (%v)", queued, err)
+	}
+	pushRelay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Message struct {
+				Token string
+				Data  map[string]string
+			}
+		}
+		if r.Method != "POST" || json.NewDecoder(r.Body).Decode(&payload) != nil ||
+			payload.Message.Token != "fake-test-device" ||
+			payload.Message.Data["registration_id"] != pushRegistrationID ||
+			payload.Message.Data["kind"] != "workspace_invited" ||
+			payload.Message.Data["notification_id"] != fmt.Sprintf("%.0f", inviteNotification["id"]) {
+			t.Error("invalid FCM notification payload")
+			w.WriteHeader(400)
+			return
+		}
+		w.WriteHeader(200)
+	}))
+	defer pushRelay.Close()
+	pushSender := androidPushSender{client: pushRelay.Client(), endpoint: pushRelay.URL}
+	if delivered, err := pushSender.deliverNext(context.Background(), store.DB); err != nil || !delivered {
+		t.Fatalf("could not deliver queued push: %v", err)
+	}
+	if delivered, err := pushSender.deliverNext(context.Background(), store.DB); err != nil || delivered {
+		t.Fatalf("delivered the same push twice: %v", err)
+	}
+
 	snapshot = send("GET", "workspace", member, nil, 200)
 	if len(snapshot["invitations"].([]any)) != 1 || len(snapshot["workspaces"].([]any)) != 0 {
 		t.Fatalf("pending invitation should appear in inbox only: %v", snapshot)
@@ -95,6 +155,9 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	send("PATCH", decision, outsider, object{"status": "accepted"}, 404)
 	send("PATCH", decision, member, object{"status": "accepted"}, 200)
 	send("PATCH", decision, member, object{"status": "accepted"}, 200)
+	if notification := readNotifications(member, 1)[0]; notification["invitation_pending"] != false || notification["read_at"] == nil {
+		t.Fatalf("invitation decision did not mark notification as read: %v", notification)
+	}
 	send("POST", resend, owner, nil, 404)
 	send("PATCH", decision, member, object{"status": "ignored"}, 404)
 	send("GET", membersRoute, outsider, nil, 404)
@@ -124,6 +187,27 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	if updated := send("GET", taskRoute+scope, owner, nil, 200); updated["status"] != "Done" {
 		t.Fatalf("member edit was not visible to owner: %v", updated)
 	}
+	send("PATCH", taskRoute+scope, member, object{"status": "Done"}, 200)
+	completion := readNotifications(owner, 1)[0]
+	if completion["kind"] != "task_completed" || completion["task_title"] != "Plan together" || completion["read_at"] != nil {
+		t.Fatalf("invalid completion notification: %v", completion)
+	}
+	readNotifications(member, 1)
+	readNotifications(outsider, 0)
+	completionRoute := fmt.Sprintf("notifications/%.0f", completion["id"])
+	send("PATCH", completionRoute, member, nil, 404)
+	send("PATCH", completionRoute, owner, nil, 204)
+	send("PATCH", completionRoute, owner, nil, 204)
+	if readNotifications(owner, 1)[0]["read_at"] == nil {
+		t.Fatal("completion notification is still unread")
+	}
+	send("PATCH", taskRoute+scope, member, object{"status": "Backlog"}, 200)
+	send("POST", "tasks/reorder"+scope, owner, object{
+		"ids": []any{task["id"]}, "list_id": list["id"], "moved_id": task["id"], "status": "Done",
+	}, 204)
+	if notification := readNotifications(member, 2)[0]; notification["kind"] != "task_completed" || notification["read_at"] != nil {
+		t.Fatalf("board move did not leave an unread completion: %v", notification)
+	}
 	memberList := send("POST", "lists"+scope, member, object{"name": "Member list"}, 201)
 	send("PATCH", "account/list-shortcuts", member, object{"list_ids": []any{list["id"]}}, 200)
 	send("POST", "lists/reorder"+scope, member, object{"ids": []any{memberList["id"], list["id"]}}, 204)
@@ -146,6 +230,8 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 		t.Fatalf("member could not remove original creator: %d %s", removed.Code, removed.Body.String())
 	}
 	readMembers(member, 1)
+	readNotifications(owner, 0)
+	send("PATCH", completionRoute, owner, nil, 404)
 	send("GET", taskRoute+scope, owner, nil, 404)
 	send("GET", taskRoute+scope, member, nil, 200)
 	send("DELETE", memberRoute, member, nil, 409)

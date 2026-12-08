@@ -82,10 +82,26 @@ For later alpha versions, increase the version code:
 - Desktop-inspired white surfaces, gray navigation drawer, compact task rows, and list color accents.
 - Workspace selection and creation, list selection and creation, with favorites grouped in the drawer.
 - Workspace owners can invite existing accounts by email and resend pending or inactive invitations. Open the workspace switcher for the **Workspace invitations** inbox and **Share workspace**. Accepted workspaces are marked with a people icon.
+- The in-app bell shows unread workspace invitations and task completions. Selecting a notification marks it as read and removes it from the inbox. Pending invitations open the **Workspace invitations** screen.
 - Task search and status filtering within the selected list, with tasks displayed together in list order.
 - Full-screen task creation and editing: title, description, list, status, priority, and due date; unsaved-change confirmation and date validation.
 - Complete and reopen tasks, refresh data, and sign out.
 - In-memory access tokens and automatic refresh on expired access tokens. Refresh cookies are encrypted with Android Keystore and excluded from backups, allowing sessions to resume after process termination. Sign-out and server changes clear the saved session. Expired or revoked sessions require signing in again.
 - Loading and API error feedback. Failed saves keep the editor open.
 
-This is an initial native client, not full web feature parity. List customization, deletion, board views, ordering, offline support, persistent sign-in, and notifications are not implemented. Task descriptions are edited as raw text; existing rich text/Markdown from other clients is not rendered. Changes reload from the server after saving; there is no background synchronization.
+This is an initial native client, not full web feature parity. List customization, deletion, board views, ordering, offline support, and persistent sign-in are not implemented. Task descriptions are edited as raw text; existing rich text/Markdown from other clients is not rendered. Changes reload from the server after saving; there is no background synchronization.
+
+## Android push notifications
+
+The in-app inbox works with any Altitude server that supports notifications. For Android system notifications, register the package name of the build you install (`eu.rafms.altitude` or `eu.rafms.altitude.alpha`) in a Firebase project with Cloud Messaging enabled. From that Android app’s Firebase configuration, supply these Gradle properties:
+
+| Gradle property | Firebase configuration field |
+| --- | --- |
+| `ALTITUDE_FCM_APP_ID` | `client_info.mobilesdk_app_id` |
+| `ALTITUDE_FCM_SENDER_ID` | `project_info.project_number` |
+| `ALTITUDE_FCM_API_KEY` | `api_key.current_key` |
+| `ALTITUDE_FCM_PROJECT_ID` | `project_info.project_id` |
+
+Pass the properties with `-P` or set them in your user Gradle properties. On the API server, set `FCM_CREDENTIALS_FILE` to a readable service account JSON file for that project with permission to send FCM messages. For a container deployment, mount the file read-only and set the environment variable to its path inside the container. Keep the service account file on the server.
+
+After upgrading the backend and installing the configured Android build on a device with Google Play services, sign in and allow notifications. The system alert shows the event type. Opening it uses the signed-in account to mark the inbox item as read and opens pending invitations.

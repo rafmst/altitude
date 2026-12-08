@@ -47,6 +47,7 @@ type request struct {
 	user, workspace    int64
 	sendInvitation     invitationSender
 	queuePasswordReset func(string) bool
+	androidPushEnabled bool
 	body               object
 }
 type response struct {
@@ -60,6 +61,7 @@ func New(db *sqlx.DB) http.Handler {
 
 func newHandler(db *sqlx.DB, sendInvitation invitationSender, sendReset resetSender) http.Handler {
 	queueReset := passwordResetQueue(db, sendReset)
+	androidPushEnabled := os.Getenv("FCM_CREDENTIALS_FILE") != ""
 	router := chi.NewRouter()
 	router.Use(middleware.RequestID, middleware.Recoverer)
 	handler := func(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +100,7 @@ func newHandler(db *sqlx.DB, sendInvitation invitationSender, sendReset resetSen
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 		defer cancel()
-		q := &request{db: db, ctx: ctx, r: r, w: w, body: object{}, sendInvitation: sendInvitation, queuePasswordReset: queueReset}
+		q := &request{db: db, ctx: ctx, r: r, w: w, body: object{}, sendInvitation: sendInvitation, queuePasswordReset: queueReset, androidPushEnabled: androidPushEnabled}
 		if r.Method == "POST" || r.Method == "PATCH" || r.Method == "DELETE" {
 			raw, err := io.ReadAll(io.LimitReader(r.Body, 65537))
 			must(err)
@@ -299,6 +301,12 @@ func (q *request) dispatch(path string) response {
 		return q.auth(path)
 	}
 	q.authenticate()
+	if path == "android-push" {
+		return q.androidPush()
+	}
+	if path == "notifications" || strings.HasPrefix(path, "notifications/") {
+		return q.notifications(path)
+	}
 	if path == "account" && method == "PATCH" {
 		return q.profile()
 	}

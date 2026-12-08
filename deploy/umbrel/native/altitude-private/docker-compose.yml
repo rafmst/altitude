@@ -24,12 +24,16 @@ services:
     env_file:
       - path: ${APP_DATA_DIR}/data/mail.env
         required: false
+      - path: ${APP_DATA_DIR}/data/firebase.env
+        required: false
     environment:
       DATABASE_URL: postgres://altitude:${APP_ALTITUDE_DB_PASSWORD}@altitude-private_db_1:5432/altitude?sslmode=disable
       COOKIE_SECURE: '0'
       ALLOW_SAME_ORIGIN: '1'
       # Do not inherit the development cross-origin allowlist.
       ALLOWED_ORIGINS: https://altitude.invalid
+    volumes:
+      - ${APP_DATA_DIR}/data/firebase:/run/altitude-firebase:ro
     depends_on:
       db:
         condition: service_healthy

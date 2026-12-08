@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.app.Application
+import android.os.SystemClock
+import java.util.concurrent.TimeUnit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -117,6 +119,9 @@ private fun JSONObject.task() = Task(
 enum class PasswordResetStep { EMAIL, CODE, PASSWORD }
 
 class WorkspaceViewModel(application: Application) : AndroidViewModel(application) {
+    private val applicationContext = application.applicationContext
+    private var registeredPushToken: String? = null
+    private var pushRegisteredAt = 0L
     private val preferences = application.getSharedPreferences("server", 0)
     private val appPreferences = application.getSharedPreferences("app_settings", 0)
     var theme by mutableStateOf(AppTheme.entries.firstOrNull {
@@ -165,6 +170,9 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     var error by mutableStateOf<String?>(null); private set
     var workspaces by mutableStateOf(emptyList<NamedItem>()); private set
     var incomingInvitations by mutableStateOf(emptyList<IncomingInvitation>()); private set
+    internal var notifications by mutableStateOf(emptyList<WorkspaceNotification>()); private set
+    internal var notificationError by mutableStateOf<String?>(null); private set
+    internal var loadingNotifications by mutableStateOf(false); private set
     var sentInvitations by mutableStateOf<List<SentInvitation>?>(null); private set
     private var sharingWorkspaceId: Int? = null
     var lists by mutableStateOf(emptyList<NamedItem>()); private set
@@ -179,6 +187,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
             if (api.restore()) {
                 load()
                 signedIn = true
+                fetchNotifications()
             }
         }
     }
@@ -202,6 +211,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         api.authenticate(register, name.trim(), email.trim(), password, confirmation)
         signedIn = true
         load()
+        fetchNotifications()
     }
     fun beginPasswordReset() {
         if (busy) return
@@ -245,7 +255,43 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         passwordResetComplete = false
     }
 
-    fun logout() = run { try { api.logout() } finally { reset() } }
+    fun logout() = run {
+        val registration = AndroidPush.currentRegistration(applicationContext)
+        AndroidPush.clearRegistration(applicationContext)
+        try {
+            if (registration != null) {
+                try {
+                    api.request("/android-push", "DELETE", JSONObject().put("registration_id", registration))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // The local registration is already cleared, so old deliveries cannot display.
+                }
+            }
+            api.logout()
+        } finally { reset() }
+    }
+
+    internal fun registerAndroidPush(token: String) {
+        if (!signedIn || !AndroidPush.allowed(applicationContext)) return
+        if (token == registeredPushToken && SystemClock.elapsedRealtime() - pushRegisteredAt < TimeUnit.DAYS.toMillis(1)) return
+        run(showProgress = false) {
+            try {
+                val registration = AndroidPush.registration(applicationContext)
+                api.request("/android-push", "POST", JSONObject()
+                    .put("registration_id", registration).put("token", token))
+                registeredPushToken = token
+                pushRegisteredAt = SystemClock.elapsedRealtime()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SessionExpired) {
+                throw e
+            } catch (_: Exception) {
+                // The inbox remains available when this server does not support push.
+            }
+        }
+    }
+
 
     fun saveProfile(name: String, avatar: String?, done: () -> Unit) = run {
         val saved = api.request("/account", "PATCH", JSONObject()
@@ -276,12 +322,16 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         done()
     }
     private fun reset() {
+        AndroidPush.clearRegistration(applicationContext)
+        registeredPushToken = null
         clearPasswordReset()
         userId = null
         userAvatar = null; userEmail = ""; userName = ""; signedIn = false; workspaceId = null; listId = null
         workspaces = emptyList(); lists = emptyList(); tasks = emptyList()
         listShortcuts = emptyList(); shortcutChoices = null
         incomingInvitations = emptyList(); sentInvitations = null; sharingWorkspaceId = null
+        notifications = emptyList()
+        notificationError = null
         api.clearSession()
     }
     private fun scope(path: String) = path + (workspaceId?.let { "?workspace_id=$it" } ?: "")
@@ -312,7 +362,10 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
     fun refresh() = run(showProgress = false) {
         refreshing = true
-        try { load() } finally { refreshing = false }
+        try {
+            load()
+            fetchNotifications()
+        } finally { refreshing = false }
     }
     fun selectWorkspace(id: Int) = run { load(id) }
 
@@ -336,6 +389,56 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         done()
     }
     fun selectList(id: Int) { listId = id }
+
+    internal fun loadNotifications() = run(showProgress = false) { fetchNotifications() }
+
+    private suspend fun fetchNotifications() {
+        loadingNotifications = true
+        notificationError = null
+        try {
+            notifications = api.requestArray("/notifications").objects()
+                .filter { it.isNull("read_at") }
+                .map { it.workspaceNotification() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SessionExpired) {
+            throw e
+        } catch (_: Exception) {
+            notificationError = "Could not load notifications."
+        } finally {
+            loadingNotifications = false
+        }
+    }
+
+    internal fun openAndroidPush(id: Long, openInvitations: () -> Unit) = run(showProgress = false) {
+        val notification = api.request("/notifications/$id").workspaceNotification()
+        markNotificationRead(notification)
+        if (notification.invitationPending) openInvitations()
+        else fetchNotifications()
+    }
+
+    internal fun readNotification(notification: WorkspaceNotification, openInvitations: () -> Unit) =
+        run(showProgress = false) {
+            try {
+                markNotificationRead(notification)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SessionExpired) {
+                throw e
+            } catch (_: Exception) {
+                notificationError = "Could not mark the notification as read. Select it to try again."
+                return@run
+            }
+            if (notification.invitationPending) openInvitations()
+            else fetchNotifications()
+        }
+
+    private suspend fun markNotificationRead(notification: WorkspaceNotification) {
+        api.request("/notifications/${notification.id}", "PATCH")
+        notifications = notifications.filterNot { it.id == notification.id }
+        notificationError = null
+        AndroidPush.dismiss(applicationContext, notification.id)
+    }
 
     fun loadIncomingInvitations() = run(showProgress = false) {
         incomingInvitations = api.requestArray("/workspace-invitations").objects().map { it.incomingInvitation() }

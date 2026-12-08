@@ -297,3 +297,7 @@ Settings → Workspace details includes **Delete workspace**. The confirmation r
 Settings → Appearance offers four device-local app icons: dark/colour (the default), white/colour, dark/white, and white/black. Desktop choices are stored in the native app configuration and restored before sign-in. macOS changes the running Dock icon; Windows and Linux update app window icons. The installed Finder/launcher artwork remains the packaged dark/colour icon. Browser choices update the tab favicon and are saved locally. Mobile launcher selection is not included.
 
 `npm run icons:generate` also generates the four embedded desktop PNGs and matching settings previews. The SVG master remains in `frontend/branding/altitude-v2/logo.svg`.
+
+### System notifications
+
+The desktop app shows native alerts for new workspace invitations and task completions while signed in. On desktops with a system tray, closing the window keeps Altitude running in the tray. Use **Quit Altitude** in the tray menu to exit. Android background alerts use Firebase Cloud Messaging and require [configuring the Android build and API server](app-android/README.md#android-push-notifications).

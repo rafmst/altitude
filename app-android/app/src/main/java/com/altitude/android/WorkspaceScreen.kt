@@ -38,7 +38,11 @@ import java.time.format.FormatStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WorkspaceScreen(model: WorkspaceViewModel) {
+fun WorkspaceScreen(
+    model: WorkspaceViewModel,
+    pendingPush: Long? = null,
+    onPushConsumed: () -> Unit = {},
+) {
     var listsOpen by rememberSaveable(model.serverUrl, model.userEmail) { mutableStateOf(true) }
     var naming by remember { mutableStateOf<String?>(null) }
     var listSettingsId by rememberSaveable(model.serverUrl, model.userEmail, model.workspaceId) { mutableStateOf<Int?>(null) }
@@ -53,6 +57,12 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
         if (!showedFirstInvitation && model.workspaceId == null && model.incomingInvitations.isNotEmpty()) {
             showedFirstInvitation = true
             invitationsOpen = true
+        }
+    }
+    LaunchedEffect(pendingPush, model.busy) {
+        if (pendingPush != null && !model.busy) {
+            onPushConsumed()
+            model.openAndroidPush(pendingPush) { invitationsOpen = true }
         }
     }
     if (invitationsOpen) {
@@ -195,6 +205,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                             ListViewButton(list, model)
                         }
                     }
+                    NotificationMenu(model, openInvitations = { invitationsOpen = true })
                 }
                 HorizontalDivider(color = Border)
                 if (list != null) {
@@ -357,6 +368,7 @@ private fun ListsPage(model: WorkspaceViewModel, favorites: List<NamedItem>, mod
                 Text(model.userName.ifEmpty { "Your account" }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 if (model.userEmail.isNotBlank()) Text(model.userEmail, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MutedInk)
             }
+            NotificationMenu(model, openInvitations)
             SmallIconButton(R.drawable.gravity_arrow_rotate_right, "Refresh workspace", !model.busy, model::refresh)
         }
         HorizontalDivider(color = Border)
