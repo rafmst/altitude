@@ -275,7 +275,7 @@ internal fun KanbanBoard(
                             verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(cards, key = { it.id }) { task ->
                                 Surface(shape = RoundedCornerShape(8.dp), color = AppSurface) {
-                                    TaskRow(task, !model.busy, model.completingTaskId == task.id,
+                                    TaskRow(task, !model.busy,
                                         { model.toggle(task) }, childCount = childCounts[task.id] ?: 0) { openTask(task) }
                                 }
                             }
