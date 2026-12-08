@@ -75,8 +75,15 @@ func (q *request) invitations(path string) response {
 		if status != "accepted" && status != "ignored" {
 			fail(422, "Choose whether to accept or ignore the invitation.")
 		}
-		row := q.one(`UPDATE workspace_invitations SET status=?
-			WHERE id=? AND invitee_id=? AND status IN ('pending',?) RETURNING workspace_id`, status, id, q.user, status)
+		row := q.one(`WITH decision AS (
+			UPDATE workspace_invitations SET status=?
+			WHERE id=? AND invitee_id=? AND status IN ('pending',?)
+			RETURNING id,workspace_id
+		), mark_read AS (
+			UPDATE notifications n SET read_at=COALESCE(n.read_at, EXTRACT(EPOCH FROM NOW())::BIGINT)
+			FROM decision d WHERE n.invitation_id=d.id
+		)
+		SELECT workspace_id FROM decision`, status, id, q.user, status)
 		if row == nil {
 			fail(404, "Invitation is no longer available.")
 		}
@@ -106,6 +113,7 @@ func (q *request) invite(id int64) response {
 			fail(409, "This account has already been invited.")
 		}
 		q.deliverInvitation(invitee["email"].(string), workspace["name"].(string), inviter["name"].(string))
+		q.notifyWorkspaceInvited(row["id"])
 		row["email"] = invitee["email"]
 		return response{row, 201}
 	})
@@ -119,7 +127,7 @@ func (q *request) resendInvitation(id int64) response {
 			fail(404, "This invitation is unavailable or has already been accepted.")
 		}
 		q.lockWorkspace(number(existing["workspace_id"]))
-		invitation := q.one(`SELECT i.last_resent_at, w.name, sender.name AS inviter, invitee.email
+		invitation := q.one(`SELECT i.last_resent_at, i.status, w.name, sender.name AS inviter, invitee.email
 			FROM workspace_invitations i JOIN workspaces w ON w.id=i.workspace_id
 			JOIN users sender ON sender.id=? JOIN users invitee ON invitee.id=i.invitee_id
 			WHERE i.id=? AND i.status IN ('pending','ignored') FOR UPDATE OF i`, q.user, id)
@@ -131,6 +139,9 @@ func (q *request) resendInvitation(id int64) response {
 		}
 		q.deliverInvitation(invitation["email"].(string), invitation["name"].(string), invitation["inviter"].(string))
 		q.exec("UPDATE workspace_invitations SET status='pending',last_resent_at=?,inviter_id=? WHERE id=?", time.Now().Unix(), q.user, id)
+		if invitation["status"] == "ignored" {
+			q.notifyWorkspaceInvited(id)
+		}
 		return response{nil, 204}
 	})
 }

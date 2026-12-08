@@ -299,6 +299,9 @@ func (q *request) dispatch(path string) response {
 		return q.auth(path)
 	}
 	q.authenticate()
+	if path == "notifications" || strings.HasPrefix(path, "notifications/") {
+		return q.notifications(path)
+	}
 	if path == "account" && method == "PATCH" {
 		return q.profile()
 	}

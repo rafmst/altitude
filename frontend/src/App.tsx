@@ -12,6 +12,7 @@ import { useDragOrder } from "./hooks/useDragOrder";
 import { listTaskPrefixes, taskReference } from "./lib/taskReferences";
 import type { AppTheme } from "./components/molecules/AppearanceSelector";
 import { AppSettings } from "./components/organisms/AppSettings";
+import { Notifications } from "./components/organisms/Notifications";
 import { WorkspaceInvitations } from "./components/organisms/WorkspaceInvitations";
 import { WorkspaceSettings } from "./components/organisms/WorkspaceSettings";
 import { isSuperPressed } from "./lib/keyboardModifiers";
@@ -1298,6 +1299,12 @@ export default function App() {
               },
             ]}
           />
+          {mode === "account" && data.user && (
+            <Notifications
+              key={data.user.id}
+              onInvitations={() => setShowInvitations(true)}
+            />
+          )}
         </div>
         <div className="sidebar-search-row">
           <label className="sidebar-search">

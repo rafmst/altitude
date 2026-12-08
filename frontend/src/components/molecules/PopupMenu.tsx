@@ -152,6 +152,7 @@ export function PopupMenu({
     }
     if (enabled?.length)
       enabled[startAtEnd.current ? enabled.length - 1 : 0].focus();
+    else panel.current?.focus();
   }, [open, position.ready, searchable]);
   function renderItem(item: PopupItem, tile: boolean) {
     return (
@@ -253,6 +254,7 @@ export function PopupMenu({
             ref={panel}
             id={id}
             role="menu"
+            tabIndex={-1}
             aria-label={label}
             className={
               "popup-menu" +
@@ -325,12 +327,16 @@ export function PopupMenu({
                     ? 0
                     : e.key === "End" || (inSearch && e.key === "ArrowUp")
                       ? entries.length - 1
-                      : (index +
-                          (e.key === "ArrowDown" || e.key === "ArrowRight"
-                            ? 1
-                            : -1) +
-                          entries.length) %
-                        entries.length;
+                      : index < 0
+                        ? e.key === "ArrowUp" || e.key === "ArrowLeft"
+                          ? entries.length - 1
+                          : 0
+                        : (index +
+                            (e.key === "ArrowDown" || e.key === "ArrowRight"
+                              ? 1
+                              : -1) +
+                            entries.length) %
+                          entries.length;
                 entries[next]?.focus();
               }
               if (e.key === "Escape") {

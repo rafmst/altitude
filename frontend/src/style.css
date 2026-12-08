@@ -2888,3 +2888,30 @@ main {
   min-width: 0;
   margin-top: 4px;
 }
+
+.notification-bell {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  align-self: stretch;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.notification-bell:hover,
+.notification-bell[aria-expanded="true"] {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.notification-message {
+  display: block;
+  width: min(270px, calc(100vw - 85px));
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.notification-message small {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-muted);
+}

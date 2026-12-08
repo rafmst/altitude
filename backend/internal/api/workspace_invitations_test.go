@@ -28,6 +28,16 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 		return expect(t, call(handler, method, path, token, "", body), status)
 	}
 
+	readNotifications := func(token string, count int) []object {
+		t.Helper()
+		result := call(handler, "GET", "notifications", token, "", nil)
+		var notifications []object
+		if result.Code != 200 || json.Unmarshal(result.Body.Bytes(), &notifications) != nil || len(notifications) != count {
+			t.Fatalf("expected %d notifications, got %d: %s", count, result.Code, result.Body.String())
+		}
+		return notifications
+	}
+
 	const avatar = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+gH1sAAAAASUVORK5CYII="
 	send("PATCH", "account", owner, object{"avatar": avatar}, 200)
 	workspace := send("POST", "workspaces", owner, object{"name": "Shared plans", "color": "#32846a"}, 201)
@@ -47,6 +57,9 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	list := send("POST", "lists"+scope, owner, object{"name": "Plans"}, 201)
 	task := send("POST", "tasks"+scope, owner, object{"list_id": list["id"], "title": "Plan together"}, 201)
 	taskRoute := fmt.Sprintf("tasks/%.0f", task["id"])
+	send("PATCH", taskRoute+scope, owner, object{"status": "Done"}, 200)
+	send("PATCH", taskRoute+scope, owner, object{"status": "Backlog"}, 200)
+	readNotifications(owner, 0)
 
 	send("POST", route+"/invitations", outsider, object{"email": "member@example.com"}, 404)
 	deliveryErr = errors.New("relay unavailable")
@@ -55,6 +68,7 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	if len(snapshot["invitations"].([]any)) != 0 {
 		t.Fatal("failed delivery left an invitation")
 	}
+	readNotifications(member, 0)
 
 	deliveryErr = nil
 	invitation := send("POST", route+"/invitations", owner, object{"email": " Member@Example.com "}, 201)
@@ -78,6 +92,13 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	if deliveries != 4 {
 		t.Fatalf("expected exactly one successful resend after the failed delivery, got %d calls", deliveries)
 	}
+	inviteNotification := readNotifications(member, 1)[0]
+	if inviteNotification["kind"] != "workspace_invited" || inviteNotification["invitation_pending"] != true || inviteNotification["read_at"] != nil {
+		t.Fatalf("invalid invitation notification: %v", inviteNotification)
+	}
+	notificationRoute := fmt.Sprintf("notifications/%.0f", inviteNotification["id"])
+	send("PATCH", notificationRoute, outsider, nil, 404)
+
 	snapshot = send("GET", "workspace", member, nil, 200)
 	if len(snapshot["invitations"].([]any)) != 1 || len(snapshot["workspaces"].([]any)) != 0 {
 		t.Fatalf("pending invitation should appear in inbox only: %v", snapshot)
@@ -95,6 +116,9 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	send("PATCH", decision, outsider, object{"status": "accepted"}, 404)
 	send("PATCH", decision, member, object{"status": "accepted"}, 200)
 	send("PATCH", decision, member, object{"status": "accepted"}, 200)
+	if notification := readNotifications(member, 1)[0]; notification["invitation_pending"] != false || notification["read_at"] == nil {
+		t.Fatalf("invitation decision did not mark notification as read: %v", notification)
+	}
 	send("POST", resend, owner, nil, 404)
 	send("PATCH", decision, member, object{"status": "ignored"}, 404)
 	send("GET", membersRoute, outsider, nil, 404)
@@ -124,6 +148,27 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	if updated := send("GET", taskRoute+scope, owner, nil, 200); updated["status"] != "Done" {
 		t.Fatalf("member edit was not visible to owner: %v", updated)
 	}
+	send("PATCH", taskRoute+scope, member, object{"status": "Done"}, 200)
+	completion := readNotifications(owner, 1)[0]
+	if completion["kind"] != "task_completed" || completion["task_title"] != "Plan together" || completion["read_at"] != nil {
+		t.Fatalf("invalid completion notification: %v", completion)
+	}
+	readNotifications(member, 1)
+	readNotifications(outsider, 0)
+	completionRoute := fmt.Sprintf("notifications/%.0f", completion["id"])
+	send("PATCH", completionRoute, member, nil, 404)
+	send("PATCH", completionRoute, owner, nil, 204)
+	send("PATCH", completionRoute, owner, nil, 204)
+	if readNotifications(owner, 1)[0]["read_at"] == nil {
+		t.Fatal("completion notification is still unread")
+	}
+	send("PATCH", taskRoute+scope, member, object{"status": "Backlog"}, 200)
+	send("POST", "tasks/reorder"+scope, owner, object{
+		"ids": []any{task["id"]}, "list_id": list["id"], "moved_id": task["id"], "status": "Done",
+	}, 204)
+	if notification := readNotifications(member, 2)[0]; notification["kind"] != "task_completed" || notification["read_at"] != nil {
+		t.Fatalf("board move did not leave an unread completion: %v", notification)
+	}
 	memberList := send("POST", "lists"+scope, member, object{"name": "Member list"}, 201)
 	send("PATCH", "account/list-shortcuts", member, object{"list_ids": []any{list["id"]}}, 200)
 	send("POST", "lists/reorder"+scope, member, object{"ids": []any{memberList["id"], list["id"]}}, 204)
@@ -146,6 +191,8 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 		t.Fatalf("member could not remove original creator: %d %s", removed.Code, removed.Body.String())
 	}
 	readMembers(member, 1)
+	readNotifications(owner, 0)
+	send("PATCH", completionRoute, owner, nil, 404)
 	send("GET", taskRoute+scope, owner, nil, 404)
 	send("GET", taskRoute+scope, member, nil, 200)
 	send("DELETE", memberRoute, member, nil, 409)
