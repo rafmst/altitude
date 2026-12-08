@@ -34,6 +34,9 @@ func run() error {
 	if len(os.Args) > 1 && os.Args[1] == "migrate" {
 		return nil
 	}
+	if err = api.StartAndroidPush(ctx, s.DB, os.Getenv("FCM_CREDENTIALS_FILE")); err != nil {
+		return err
+	}
 	addr := os.Getenv("HTTP_ADDR")
 	if addr == "" {
 		addr = ":8080"

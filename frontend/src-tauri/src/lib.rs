@@ -188,6 +188,7 @@ pub fn run() {
     };
     #[cfg(desktop)]
     let builder = builder
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             if app.config().plugins.0.contains_key("updater") {
@@ -208,7 +209,19 @@ pub fn run() {
             if let Err(error) = app_icon::initialize(app.handle()) {
                 eprintln!("Could not restore the app icon: {error}");
             }
+            if let Err(error) = setup_tray(app.handle()) {
+                eprintln!("Could not start the system tray: {error}");
+            }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" && window.app_handle().tray_by_id("altitude").is_some()
+                {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             api_request,
@@ -222,4 +235,33 @@ pub fn run() {
     builder
         .run(tauri::generate_context!())
         .expect("Could not start Altitude");
+}
+
+#[cfg(desktop)]
+fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem};
+    use tauri::tray::TrayIconBuilder;
+
+    let open = MenuItem::with_id(app, "open-altitude", "Open Altitude", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit-altitude", "Quit Altitude", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &quit])?;
+    let mut tray = TrayIconBuilder::with_id("altitude")
+        .menu(&menu)
+        .tooltip("Altitude")
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open-altitude" => {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                }
+            }
+            "quit-altitude" => app.exit(0),
+            _ => {}
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
 }

@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
 
 func TestSharedWorkspaceInvitations(t *testing.T) {
+	t.Setenv("FCM_CREDENTIALS_FILE", "mock-fcm-credentials")
 	store, handler := testAPI(t)
 	owner, _ := register(t, handler, "owner@example.com")
 	member, _ := register(t, handler, "member@example.com")
@@ -37,6 +40,10 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 		}
 		return notifications
 	}
+
+	const pushRegistrationID = "54b85f95-73d1-4adb-a803-a8ae3c2225e6"
+	send("POST", "android-push", member, object{"registration_id": pushRegistrationID, "token": "fake-test-device"}, 204)
+	send("DELETE", "android-push", outsider, object{"registration_id": pushRegistrationID}, 204)
 
 	const avatar = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+gH1sAAAAASUVORK5CYII="
 	send("PATCH", "account", owner, object{"avatar": avatar}, 200)
@@ -98,6 +105,38 @@ func TestSharedWorkspaceInvitations(t *testing.T) {
 	}
 	notificationRoute := fmt.Sprintf("notifications/%.0f", inviteNotification["id"])
 	send("PATCH", notificationRoute, outsider, nil, 404)
+	send("GET", notificationRoute, outsider, nil, 404)
+	send("GET", notificationRoute, member, nil, 200)
+	var queued int
+	if err := store.DB.Get(&queued, "SELECT count(*) FROM android_push_queue WHERE registration_id=$1", pushRegistrationID); err != nil || queued != 1 {
+		t.Fatalf("expected a single queued push after invite and resend, got %d (%v)", queued, err)
+	}
+	pushRelay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Message struct {
+				Token string
+				Data  map[string]string
+			}
+		}
+		if r.Method != "POST" || json.NewDecoder(r.Body).Decode(&payload) != nil ||
+			payload.Message.Token != "fake-test-device" ||
+			payload.Message.Data["registration_id"] != pushRegistrationID ||
+			payload.Message.Data["kind"] != "workspace_invited" ||
+			payload.Message.Data["notification_id"] != fmt.Sprintf("%.0f", inviteNotification["id"]) {
+			t.Error("invalid FCM notification payload")
+			w.WriteHeader(400)
+			return
+		}
+		w.WriteHeader(200)
+	}))
+	defer pushRelay.Close()
+	pushSender := androidPushSender{client: pushRelay.Client(), endpoint: pushRelay.URL}
+	if delivered, err := pushSender.deliverNext(context.Background(), store.DB); err != nil || !delivered {
+		t.Fatalf("could not deliver queued push: %v", err)
+	}
+	if delivered, err := pushSender.deliverNext(context.Background(), store.DB); err != nil || delivered {
+		t.Fatalf("delivered the same push twice: %v", err)
+	}
 
 	snapshot = send("GET", "workspace", member, nil, 200)
 	if len(snapshot["invitations"].([]any)) != 1 || len(snapshot["workspaces"].([]any)) != 0 {

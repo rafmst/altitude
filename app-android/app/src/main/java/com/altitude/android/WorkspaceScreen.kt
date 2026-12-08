@@ -38,7 +38,11 @@ import java.time.format.FormatStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WorkspaceScreen(model: WorkspaceViewModel) {
+fun WorkspaceScreen(
+    model: WorkspaceViewModel,
+    pendingPush: Long? = null,
+    onPushConsumed: () -> Unit = {},
+) {
     var listsOpen by rememberSaveable(model.serverUrl, model.userEmail) { mutableStateOf(true) }
     var naming by remember { mutableStateOf<String?>(null) }
     var listSettingsId by rememberSaveable(model.serverUrl, model.userEmail, model.workspaceId) { mutableStateOf<Int?>(null) }
@@ -53,6 +57,12 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
         if (!showedFirstInvitation && model.workspaceId == null && model.incomingInvitations.isNotEmpty()) {
             showedFirstInvitation = true
             invitationsOpen = true
+        }
+    }
+    LaunchedEffect(pendingPush, model.busy) {
+        if (pendingPush != null && !model.busy) {
+            onPushConsumed()
+            model.openAndroidPush(pendingPush) { invitationsOpen = true }
         }
     }
     if (invitationsOpen) {

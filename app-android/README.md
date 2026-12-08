@@ -90,3 +90,18 @@ For later alpha versions, increase the version code:
 - Loading and API error feedback. Failed saves keep the editor open.
 
 This is an initial native client, not full web feature parity. List customization, deletion, board views, ordering, offline support, and persistent sign-in are not implemented. Task descriptions are edited as raw text; existing rich text/Markdown from other clients is not rendered. Changes reload from the server after saving; there is no background synchronization.
+
+## Android push notifications
+
+The in-app inbox works with any Altitude server that supports notifications. For Android system notifications, register the package name of the build you install (`eu.rafms.altitude` or `eu.rafms.altitude.alpha`) in a Firebase project with Cloud Messaging enabled. From that Android app’s Firebase configuration, supply these Gradle properties:
+
+| Gradle property | Firebase configuration field |
+| --- | --- |
+| `ALTITUDE_FCM_APP_ID` | `client_info.mobilesdk_app_id` |
+| `ALTITUDE_FCM_SENDER_ID` | `project_info.project_number` |
+| `ALTITUDE_FCM_API_KEY` | `api_key.current_key` |
+| `ALTITUDE_FCM_PROJECT_ID` | `project_info.project_id` |
+
+Pass the properties with `-P` or set them in your user Gradle properties. On the API server, set `FCM_CREDENTIALS_FILE` to a readable service account JSON file for that project with permission to send FCM messages. For a container deployment, mount the file read-only and set the environment variable to its path inside the container. Keep the service account file on the server.
+
+After upgrading the backend and installing the configured Android build on a device with Google Play services, sign in and allow notifications. The system alert shows the event type. Opening it uses the signed-in account to mark the inbox item as read and opens pending invitations.
