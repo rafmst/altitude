@@ -195,6 +195,7 @@ fun WorkspaceScreen(model: WorkspaceViewModel) {
                             ListViewButton(list, model)
                         }
                     }
+                    NotificationMenu(model, openInvitations = { invitationsOpen = true })
                 }
                 HorizontalDivider(color = Border)
                 if (list != null) {
@@ -357,6 +358,7 @@ private fun ListsPage(model: WorkspaceViewModel, favorites: List<NamedItem>, mod
                 Text(model.userName.ifEmpty { "Your account" }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 if (model.userEmail.isNotBlank()) Text(model.userEmail, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MutedInk)
             }
+            NotificationMenu(model, openInvitations)
             SmallIconButton(R.drawable.gravity_arrow_rotate_right, "Refresh workspace", !model.busy, model::refresh)
         }
         HorizontalDivider(color = Border)

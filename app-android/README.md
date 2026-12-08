@@ -82,10 +82,11 @@ For later alpha versions, increase the version code:
 - Desktop-inspired white surfaces, gray navigation drawer, compact task rows, and list color accents.
 - Workspace selection and creation, list selection and creation, with favorites grouped in the drawer.
 - Workspace owners can invite existing accounts by email and resend pending or inactive invitations. Open the workspace switcher for the **Workspace invitations** inbox and **Share workspace**. Accepted workspaces are marked with a people icon.
+- The in-app bell shows unread workspace invitations and task completions. Selecting a notification marks it as read and removes it from the inbox. Pending invitations open the **Workspace invitations** screen.
 - Task search and status filtering within the selected list, with tasks displayed together in list order.
 - Full-screen task creation and editing: title, description, list, status, priority, and due date; unsaved-change confirmation and date validation.
 - Complete and reopen tasks, refresh data, and sign out.
 - In-memory access tokens and automatic refresh on expired access tokens. Refresh cookies are encrypted with Android Keystore and excluded from backups, allowing sessions to resume after process termination. Sign-out and server changes clear the saved session. Expired or revoked sessions require signing in again.
 - Loading and API error feedback. Failed saves keep the editor open.
 
-This is an initial native client, not full web feature parity. List customization, deletion, board views, ordering, offline support, persistent sign-in, and notifications are not implemented. Task descriptions are edited as raw text; existing rich text/Markdown from other clients is not rendered. Changes reload from the server after saving; there is no background synchronization.
+This is an initial native client, not full web feature parity. List customization, deletion, board views, ordering, offline support, and persistent sign-in are not implemented. Task descriptions are edited as raw text; existing rich text/Markdown from other clients is not rendered. Changes reload from the server after saving; there is no background synchronization.

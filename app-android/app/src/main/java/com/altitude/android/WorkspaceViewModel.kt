@@ -165,6 +165,9 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     var error by mutableStateOf<String?>(null); private set
     var workspaces by mutableStateOf(emptyList<NamedItem>()); private set
     var incomingInvitations by mutableStateOf(emptyList<IncomingInvitation>()); private set
+    internal var notifications by mutableStateOf(emptyList<WorkspaceNotification>()); private set
+    internal var notificationError by mutableStateOf<String?>(null); private set
+    internal var loadingNotifications by mutableStateOf(false); private set
     var sentInvitations by mutableStateOf<List<SentInvitation>?>(null); private set
     private var sharingWorkspaceId: Int? = null
     var lists by mutableStateOf(emptyList<NamedItem>()); private set
@@ -179,6 +182,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
             if (api.restore()) {
                 load()
                 signedIn = true
+                fetchNotifications()
             }
         }
     }
@@ -202,6 +206,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         api.authenticate(register, name.trim(), email.trim(), password, confirmation)
         signedIn = true
         load()
+        fetchNotifications()
     }
     fun beginPasswordReset() {
         if (busy) return
@@ -282,6 +287,8 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         workspaces = emptyList(); lists = emptyList(); tasks = emptyList()
         listShortcuts = emptyList(); shortcutChoices = null
         incomingInvitations = emptyList(); sentInvitations = null; sharingWorkspaceId = null
+        notifications = emptyList()
+        notificationError = null
         api.clearSession()
     }
     private fun scope(path: String) = path + (workspaceId?.let { "?workspace_id=$it" } ?: "")
@@ -312,7 +319,10 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
     fun refresh() = run(showProgress = false) {
         refreshing = true
-        try { load() } finally { refreshing = false }
+        try {
+            load()
+            fetchNotifications()
+        } finally { refreshing = false }
     }
     fun selectWorkspace(id: Int) = run { load(id) }
 
@@ -336,6 +346,44 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         done()
     }
     fun selectList(id: Int) { listId = id }
+
+    internal fun loadNotifications() = run(showProgress = false) { fetchNotifications() }
+
+    private suspend fun fetchNotifications() {
+        loadingNotifications = true
+        notificationError = null
+        try {
+            notifications = api.requestArray("/notifications").objects()
+                .filter { it.isNull("read_at") }
+                .map { it.workspaceNotification() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SessionExpired) {
+            throw e
+        } catch (_: Exception) {
+            notificationError = "Could not load notifications."
+        } finally {
+            loadingNotifications = false
+        }
+    }
+
+    internal fun readNotification(notification: WorkspaceNotification, openInvitations: () -> Unit) =
+        run(showProgress = false) {
+            try {
+                api.request("/notifications/${notification.id}", "PATCH")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SessionExpired) {
+                throw e
+            } catch (_: Exception) {
+                notificationError = "Could not mark the notification as read. Select it to try again."
+                return@run
+            }
+            notifications = notifications.filterNot { it.id == notification.id }
+            notificationError = null
+            if (notification.invitationPending) openInvitations()
+            else fetchNotifications()
+        }
 
     fun loadIncomingInvitations() = run(showProgress = false) {
         incomingInvitations = api.requestArray("/workspace-invitations").objects().map { it.incomingInvitation() }
