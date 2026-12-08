@@ -4,6 +4,7 @@ import (
 	"altitude/backend/internal/api"
 	"altitude/backend/internal/store"
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -34,9 +35,18 @@ func run() error {
 	if len(os.Args) > 1 && os.Args[1] == "migrate" {
 		return nil
 	}
+	zoneName := os.Getenv("TASK_CLEANUP_TIMEZONE")
+	if zoneName == "" {
+		zoneName = "Europe/Oslo"
+	}
+	cleanupZone, err := time.LoadLocation(zoneName)
+	if err != nil {
+		return fmt.Errorf("invalid TASK_CLEANUP_TIMEZONE %q: %w", zoneName, err)
+	}
 	if err = api.StartAndroidPush(ctx, s.DB, os.Getenv("FCM_CREDENTIALS_FILE")); err != nil {
 		return err
 	}
+	go runCompletedTaskCleanup(ctx, s, cleanupZone)
 	addr := os.Getenv("HTTP_ADDR")
 	if addr == "" {
 		addr = ":8080"

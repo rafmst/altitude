@@ -301,3 +301,7 @@ Settings → Appearance offers four device-local app icons: dark/colour (the def
 ### System notifications
 
 The desktop app shows native alerts for new workspace invitations and task completions while signed in. On desktops with a system tray, closing the window keeps Altitude running in the tray. Use **Quit Altitude** in the tray menu to exit. Android background alerts use Firebase Cloud Messaging and require [configuring the Android build and API server](app-android/README.md#android-push-notifications).
+
+### Completed task cleanup
+
+The Go API removes tasks every day at midnight when they have been Done for more than 24 hours. Midnight defaults to Europe/Oslo. Set `TASK_CLEANUP_TIMEZONE` in the API process environment to use a different IANA time zone. A completed parent stays until all of its subtasks qualify for cleanup, so an unfinished or recently completed subtask is preserved. Tasks that were already Done when the migration ran get a new 24-hour grace period. The API process must be running at midnight for the cleanup to run that day.
