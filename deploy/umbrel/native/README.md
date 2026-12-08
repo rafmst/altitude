@@ -71,6 +71,10 @@ For SMTP, set `SMTP_ADDRESS`, `SMTP_FROM`, and any required `SMTP_USERNAME` and 
 
 Run the native update after adding or changing the file so Umbrel recreates the API container with the new environment. A plain Docker restart retains a container’s existing environment. This setup requires Docker Compose 2.24 or newer for optional environment files.
 
+## Configure Android push delivery
+
+Put the Firebase service account JSON in the installed app’s persistent data directory at `data/firebase/service-account.json`. Give the API container’s UID 10001 read access and keep the file mode at `600`. Set `FCM_CREDENTIALS_FILE=/run/altitude-firebase/service-account.json` in `data/firebase.env`. The container mounts the Firebase directory read-only. Run the native update to apply the configuration.
+
 ## Updates and recovery
 
 The easiest update runs from the repository root on your development computer:
