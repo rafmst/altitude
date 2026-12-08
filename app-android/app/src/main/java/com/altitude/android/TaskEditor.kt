@@ -219,7 +219,7 @@ private fun TaskEditorContent(
                     Surface(color = AppSurface) {
                         Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                             TaskRow(
-                                child, active && !model.busy, model.completingTaskId == child.id,
+                                child, active && !model.busy,
                                 { model.toggle(child) }, compact = true,
                             ) { navigate(child) }
                         }

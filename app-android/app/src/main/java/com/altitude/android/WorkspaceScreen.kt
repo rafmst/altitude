@@ -248,7 +248,7 @@ fun WorkspaceScreen(
                                 }
                             } else {
                                 items(visible, key = { it.id }) { task ->
-                                    TaskRow(task, !model.busy, model.completingTaskId == task.id, { model.toggle(task) },
+                                    TaskRow(task, !model.busy, { model.toggle(task) },
                                         childCount = childCounts[task.id] ?: 0, expanded = task.id !in collapsedParents,
                                         collapse = { collapsedParents = if (task.id in collapsedParents) collapsedParents - task.id else collapsedParents + task.id }) { openTask(task) }
                                 }
@@ -442,21 +442,21 @@ private fun ListPageRow(list: NamedItem, enabled: Boolean, select: () -> Unit) {
 }
 
 @Composable
-fun TaskRow(task: Task, enabled: Boolean, completing: Boolean, toggle: () -> Unit, childCount: Int = 0, expanded: Boolean = true, collapse: (() -> Unit)? = null, compact: Boolean = false, open: () -> Unit) {
+fun TaskRow(task: Task, enabled: Boolean, toggle: () -> Unit, childCount: Int = 0, expanded: Boolean = true, collapse: (() -> Unit)? = null, compact: Boolean = false, open: () -> Unit) {
     Column(Modifier.padding(start = if (task.parentId != null && !compact) 16.dp else 0.dp)) {
         Row(
             Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = open)
                 .padding(end = if (compact) 0.dp else 12.dp).heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = toggle, enabled = enabled, modifier = Modifier.padding(start = if (compact) 0.dp else 6.dp).semantics { contentDescription = if (completing) "Completing ${task.title}" else if (task.status == "Done") "Reopen ${task.title}" else "Complete ${task.title}" }) {
-                StatusMark(if (completing) "Done" else task.status, completing)
+            IconButton(onClick = toggle, enabled = enabled, modifier = Modifier.padding(start = if (compact) 0.dp else 6.dp).semantics { contentDescription = if (task.status == "Done") "Reopen ${task.title}" else "Complete ${task.title}" }) {
+                StatusMark(task.status)
             }
             Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     task.title,
-                    color = if (task.status == "Done" || completing) MutedInk else Ink,
-                    textDecoration = if (task.status == "Done" || completing) TextDecoration.LineThrough else null,
+                    color = if (task.status == "Done") MutedInk else Ink,
+                    textDecoration = if (task.status == "Done") TextDecoration.LineThrough else null,
                     style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 22.sp),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis

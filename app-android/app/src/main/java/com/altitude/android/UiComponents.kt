@@ -1,13 +1,6 @@
 package com.altitude.android
 
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.graphicsLayer
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,9 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
@@ -47,12 +38,7 @@ fun SmallIconButton(@DrawableRes icon: Int, label: String, enabled: Boolean = tr
 }
 
 @Composable
-fun StatusMark(status: String, completing: Boolean = false) {
-    val splash = remember { Animatable(0f) }
-    LaunchedEffect(completing) {
-        splash.snapTo(0f)
-        if (completing) splash.animateTo(1f, tween(500))
-    }
+fun StatusMark(status: String) {
     val done = status == "Done"
     val progress = status == "In progress"
     val fill = when {
@@ -67,26 +53,7 @@ fun StatusMark(status: String, completing: Boolean = false) {
         progress -> Color(0xFFF1C7A6)
         else -> Border
     }
-    Box(Modifier.size(19.dp).drawBehind {
-        if (completing) {
-            val progress = splash.value
-            val color = Color(0xFF16ADA4).copy(alpha = .7f * (1f - progress))
-            val radius = (10f + 10f * progress).dp.toPx()
-            drawCircle(color, radius, style = Stroke(1.5.dp.toPx()))
-            repeat(8) { index ->
-                val angle = index * PI / 4
-                val inner = radius + 2.dp.toPx()
-                val outer = inner + 3.dp.toPx()
-                drawLine(color,
-                    center + Offset(cos(angle).toFloat() * inner, sin(angle).toFloat() * inner),
-                    center + Offset(cos(angle).toFloat() * outer, sin(angle).toFloat() * outer),
-                    strokeWidth = 1.5.dp.toPx())
-            }
-        }
-    }.graphicsLayer {
-        val scale = if (completing) 1f + .16f * sin(splash.value * PI).toFloat() else 1f
-        scaleX = scale; scaleY = scale
-    }.background(fill, RoundedCornerShape(5.dp))
+    Box(Modifier.size(19.dp).background(fill, RoundedCornerShape(5.dp))
         .border(1.dp, outline, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
         if (done || progress) Icon(painterResource(if (done) R.drawable.gravity_check else R.drawable.gravity_arrow_right), null, Modifier.size(13.dp), tint = if (done) Color.White else ProgressInk)
     }

@@ -1,4 +1,3 @@
-import { waitForCompletionFeedback } from "../../lib/completionFeedback";
 import type { useDragOrder } from "../../hooks/useDragOrder";
 import { isSuperPressed } from "../../lib/keyboardModifiers";
 import { Button } from "../atoms/Button";
@@ -76,34 +75,26 @@ export function TaskRow({
   const input = useRef<HTMLInputElement>(null);
   const active = useRef(autoEdit);
   const pending = useRef(false);
-  const [completing, setCompleting] = useState(false);
   const [toggling, setToggling] = useState(false);
-  const toggleRequest = useRef<AbortController | null>(null);
+  const toggleRequest = useRef<symbol | null>(null);
   useEffect(() => {
-    setCompleting(false);
     setToggling(false);
     return () => {
-      toggleRequest.current?.abort();
       toggleRequest.current = null;
     };
   }, [task.id, task.status]);
-  async function toggleWithFeedback() {
+  async function toggleStatus() {
     if (toggleRequest.current) return;
-    const controller = new AbortController();
-    toggleRequest.current = controller;
+    const request = Symbol();
+    toggleRequest.current = request;
     setToggling(true);
     try {
-      if (task.status !== "Done" && !autoEdit) {
-        setCompleting(true);
-        if (!(await waitForCompletionFeedback(controller.signal))) return;
-      }
       await toggle();
     } catch (error) {
-      if (!controller.signal.aborted) onError(error);
+      if (toggleRequest.current === request) onError(error);
     } finally {
-      if (toggleRequest.current === controller) {
+      if (toggleRequest.current === request) {
         toggleRequest.current = null;
-        setCompleting(false);
         setToggling(false);
       }
     }
@@ -208,7 +199,7 @@ export function TaskRow({
       className={
         "task-row " +
         (task.parent_id != null ? "task-row-subtask " : "") +
-        ((task.status === "Done" || completing) ? "completed " : "") +
+        (task.status === "Done" ? "completed " : "") +
         (selected ? "task-selected" : "")
       }
     >
@@ -221,10 +212,9 @@ export function TaskRow({
         </button>
       )}
       <StatusIcon
-        status={completing ? "Done" : task.status}
-        completing={completing}
+        status={task.status}
         disabled={toggling}
-        onClick={() => void toggleWithFeedback()}
+        onClick={() => void toggleStatus()}
       />
       <div className="task-name-cell">
         {showId && task.id > 0 && (
